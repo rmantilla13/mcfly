@@ -124,7 +124,7 @@ export function DisplaySettingsDialog({ device, action }: { device: Device; acti
                   name="screensaver"
                   label="Screen saver"
                   value={s.screensaver}
-                  options={[["ambient", "Ambient (clock and cards)"], ["headlines", "Headlines"], ["clock", "Clock"]]}
+                  options={[["ambient", "Ambient (clock and cards)"], ["headlines", "Headlines"], ["clock", "Clock"], ["poster", "Poster (a huge clock)"], ["split", "Split (clock beside one card)"], ["dayline", "Day line (today as a ribbon)"], ["bento", "Bento (tiles)"], ["dial", "Dial (twelve hours round the clock)"], ["ticker", "Ticker (rolling markets)"]]}
                 />
                 <Choice
                   name="backdrop"

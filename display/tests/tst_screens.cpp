@@ -1068,6 +1068,30 @@ private slots:
         QCOMPARE(m_screen->property("fps").toInt(), 30);
     }
 
+    // The SaverBase layouts (Poster, Split, Day line, Bento, Dial, Ticker)
+    // come up at every panel shape without a warning, each with the minute's
+    // slide on the saver's clock; the Ticker's band rolls on it too.
+    void saverLayoutsComeUp()
+    {
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("Saver|NextLine")));
+        const struct { int w, h; const char *tier; } sizes[] = {{1280, 800, "wide"}, {768, 388, "mini"}, {800, 1280, "tall"}};
+        for (const char *name : {"Poster", "Split", "DayLine", "Bento", "Dial", "Ticker"}) {
+            for (const auto &size : sizes) {
+                QVERIFY2(show(QByteArray(name) + "Saver {}", size.w, size.h, QLatin1String(size.tier)), name);
+                QObject *slide = m_screen->findChild<QObject *>(QStringLiteral("slide"));
+                QVERIFY2(slide, name);
+                m_screen->setProperty("fps", 15);
+                QCOMPARE(slide->property("fps").toInt(), 15);
+                if (QObject *roll = m_screen->findChild<QObject *>(QStringLiteral("roll"))) {
+                    QVERIFY(roll->property("running").toBool());   // the demo has quotes
+                    QCOMPARE(roll->property("fps").toInt(), 15);
+                }
+                shoot(QStringLiteral("saver-%1-%2").arg(QString::fromLatin1(name).toLower(), QLatin1String(size.tier)));
+                cleanup();
+            }
+        }
+    }
+
     // Headlines pushes into a story's picture, to 1.08 over 14 s, on the
     // saver's clock rather than every frame, and slower when it eases off.
     void headlinesPushInOnTheSaverClock()

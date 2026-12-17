@@ -421,7 +421,7 @@ token. Errors: 400 bad body, 401 not the scheduler (or no session for
 ## 3. Pi display
 
 Qt 6 app (`display/`). Settings: `MCFLY_SUPABASE_URL`, `MCFLY_SUPABASE_ANON_KEY`
-(display.env), `MCFLY_IDLE_SECONDS`, `MCFLY_SCREENSAVER` (ambient | clock | headlines; ambient by default),
+(display.env), `MCFLY_IDLE_SECONDS`, `MCFLY_SCREENSAVER` (ambient | clock | headlines | poster | split | dayline | bento | dial | ticker; ambient by default),
 `MCFLY_VOICE_URL` (default `ws://127.0.0.1:8765`), `QT_SCALE_FACTOR`.
 Syncs every 60 s (REST, device JWT): `platform_settings`, `agents`, `briefs`
 (newest 100, unexpired), `symbols` + `quotes` (newest 2000 rows for

@@ -200,7 +200,7 @@ the boot waited (the helper that stops the video logs under the unit).
 
 Tap the chores and rewards to try it. Videos under **Media** play with sound
 After two minutes without a touch, the screen saver (Ambient by
-default, or Headlines or Clock) starts; a tap wakes it. A video playing in the viewer counts as a
+default; Settings has eight more) starts; a tap wakes it. A video playing in the viewer counts as a
 touch, so a long one isn't cut off. To turn the screen off too, see
 [Sleep](#sleep).
 

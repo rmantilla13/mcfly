@@ -129,6 +129,12 @@ offline pill moves to the top centre so it never covers a header's controls.
 | Ambient saver | clock 200, rail of 4 cards 260 | clock 168, 3 cards 220 | clock 104, 2 cards 150, no "then" line | clock 150, cards 2 × 2 at 220 |
 | Clock saver | clock 0.2 w, 5 symbols | same | 3 symbols | symbols wrap |
 | Headlines saver | headline 64 | 54 | 36, clock 56 | 44 |
+| Poster saver | clock as wide as the page, next line 44 | same | next line 26 | same as Wide |
+| Split saver | clock \| one card, turning every 30 s | same | card text a size down, no "then" line | clock over the card |
+| Day line saver | clock, the day's ribbon 8 am to 10 pm, next line | same | bar 12, names 14 | same |
+| Bento saver | 4 × 3 tiles, the clock 2 × 2 | same | tiles' text a size down | 2 columns |
+| Dial saver | ring 0.52 w \| 5 events | same | 3 events | ring over 3 events |
+| Ticker saver | centred clock, band 84 rolling 30 px a second | same | band 56 | same |
 
 ### Home at Mini (768 × 388, the day list scrolls)
 

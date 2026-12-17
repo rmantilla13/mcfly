@@ -16,6 +16,7 @@ insert into auth.users (id, email, raw_app_meta_data) values
 insert into devices (id, user_id, name) values (:'kitchen', :'device', 'Kitchen'), (:'office', :'device2', 'Office');
 
 select tests.ok(not has_function_privilege('authenticated', 'clean_device_settings(jsonb)', 'execute'), 'the checker is internal');
+select tests.eq(clean_device_settings('{"screensaver": "dayline"}'), '{"screensaver": "dayline"}'::jsonb, 'the newer savers are allowed');
 
 -- A display: its own row, through the function only.
 select tests.login(:'device');

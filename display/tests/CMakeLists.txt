@@ -172,6 +172,7 @@ mcfly_test_qml_module(${CMAKE_CURRENT_BINARY_DIR}/qml-screens
     screens/HomeScreen.qml screens/DashboardsScreen.qml screens/BriefsScreen.qml screens/HomeAssistant.qml
     screens/SetupScreen.qml screens/AskCard.qml screens/AssistantPanel.qml screens/MessagesScreen.qml screens/MessageCard.qml
     screensaver/ScreenSaver.qml screensaver/AmbientSaver.qml screensaver/ClockSaver.qml screensaver/HeadlinesSaver.qml
+    screensaver/SaverBase.qml screensaver/NextLine.qml screensaver/PosterSaver.qml screensaver/SplitSaver.qml screensaver/DayLineSaver.qml screensaver/BentoSaver.qml screensaver/DialSaver.qml screensaver/TickerSaver.qml
     components/Backdrop.qml components/AuroraGlow.qml components/Weather.qml)
 qt_add_executable(tst_screens tst_screens.cpp
     ../src/models/FeedStore.h  ../src/models/FeedStore.cpp

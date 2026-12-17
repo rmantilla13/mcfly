@@ -270,7 +270,7 @@ void DisplayController::applyBacklight()
 
 void DisplayController::setScreensaver(const QString &style)
 {
-    static const QStringList styles{"ambient", "clock", "headlines"};
+    static const QStringList styles{"ambient", "clock", "headlines", "poster", "split", "dayline", "bento", "dial", "ticker"};
     if (!styles.contains(style) || style == m_screensaver)
         return;
     m_screensaver = style;

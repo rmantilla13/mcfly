@@ -97,7 +97,7 @@ ctest --test-dir build/display
 
 Useful: `--screen setup|home|briefs|markets|news|projects|boards|calendar|games|messages|saver|ask`,
 `--screenshot out.png` (saves a picture and quits), `--size 800x480`,
-`MCFLY_IDLE_SECONDS=30`, `MCFLY_SCREENSAVER=ambient|clock|headlines`,
+`MCFLY_IDLE_SECONDS=30`, `MCFLY_SCREENSAVER=ambient|clock|headlines|poster|split|dayline|bento|dial|ticker`,
 `QT_SCALE_FACTOR=1.5` (the 10.1" 1920×1200 panel). To connect it, set
 `MCFLY_SUPABASE_URL` and `MCFLY_SUPABASE_ANON_KEY` (on the Pi: `/etc/mcfly/display.env`);
 the setup screen then shows the pairing code. [PI_SETUP.md](docs/PI_SETUP.md)

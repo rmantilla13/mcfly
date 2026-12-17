@@ -65,7 +65,7 @@ Qt 6 with QML for the UI and C++ for data, networking and hardware.
 
 ```
 QML screens  ─ Setup · Home · Briefs · Markets (+ Metrics) · News · Projects · Boards · Calendar
-             ─ AssistantPanel · QuickAnswer · SettingsSheet · screen savers (Ambient, Headlines, Clock)
+             ─ AssistantPanel · QuickAnswer · SettingsSheet · screen savers (Ambient, Headlines, Clock, Poster, Split, Day line, Bento, Dial, Ticker)
      │
 FeedStore    ─ demo / pairing / live modes; shapes every feed for QML (labels, colors, sparklines)
 Assistant    ─ streaming answers (ChatModel), Claude or Grok, demo answers from the feed

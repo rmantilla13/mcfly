@@ -531,7 +531,7 @@ export async function disconnectGoogleAccountAction(_prev: ActionResult, fd: For
 
 // ───────────────────────────── Display settings ─────────────────────────────
 
-const SAVERS = ["ambient", "clock", "headlines"] as const;
+const SAVERS = ["ambient", "clock", "headlines", "poster", "split", "dayline", "bento", "dial", "ticker"] as const;
 const HOME_LAYOUTS = ["today", "bento", "assistant"] as const;
 const BACKDROPS = ["mesh", "arc", "ribbons", "dawn", "silk", "pillars"] as const;
 const WEATHERS = ["off", "season", "snow", "petals", "fireflies", "leaves"] as const;

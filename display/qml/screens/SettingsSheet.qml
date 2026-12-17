@@ -431,18 +431,27 @@ Popup {
                         }
 
                         SectionLabel { text: qsTr("SCREEN SAVER") }
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: false
-                            spacing: 12
+                            columns: 3
+                            columnSpacing: 12
+                            rowSpacing: 12
                             Repeater {
                                 model: [{ id: "ambient", icon: "sparkle", title: qsTr("Ambient"), detail: qsTr("Clock, what's next, cards") },
                                         { id: "headlines", icon: "news", title: qsTr("Headlines"), detail: qsTr("Stories, one at a time") },
-                                        { id: "clock", icon: "clock", title: qsTr("Clock"), detail: qsTr("Time, brief, markets") }]
+                                        { id: "clock", icon: "clock", title: qsTr("Clock"), detail: qsTr("Time, brief, markets") },
+                                        { id: "poster", icon: "photo", title: qsTr("Poster"), detail: qsTr("A huge clock, what's next") },
+                                        { id: "split", icon: "frame", title: qsTr("Split"), detail: qsTr("Clock beside one card") },
+                                        { id: "dayline", icon: "calendar", title: qsTr("Day line"), detail: qsTr("Today as a ribbon") },
+                                        { id: "bento", icon: "grid", title: qsTr("Bento"), detail: qsTr("Everything, in tiles") },
+                                        { id: "dial", icon: "globe", title: qsTr("Dial"), detail: qsTr("The next twelve hours") },
+                                        { id: "ticker", icon: "chart", title: qsTr("Ticker"), detail: qsTr("Clock over rolling markets") }]
                                 delegate: Rectangle {
                                     required property var modelData
                                     readonly property bool chosen: Device.screensaver === modelData.id
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1   // equal columns
                                     // Fixed: two lines of detail fit beside the icon.
                                     Layout.preferredHeight: Theme.small ? 92 : 104
                                     radius: 24

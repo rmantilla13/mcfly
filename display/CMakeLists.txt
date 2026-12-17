@@ -210,6 +210,14 @@ qt_add_qml_module(mcfly-display
         qml/screensaver/ClockSaver.qml
         qml/screensaver/HeadlinesSaver.qml
         qml/screensaver/AmbientSaver.qml
+        qml/screensaver/SaverBase.qml
+        qml/screensaver/NextLine.qml
+        qml/screensaver/PosterSaver.qml
+        qml/screensaver/SplitSaver.qml
+        qml/screensaver/DayLineSaver.qml
+        qml/screensaver/BentoSaver.qml
+        qml/screensaver/DialSaver.qml
+        qml/screensaver/TickerSaver.qml
         qml/screens/GamesScreen.qml
         qml/games/Game2048.qml
         qml/games/TrafficJam.qml
