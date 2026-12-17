@@ -401,7 +401,8 @@ vt_count="$(printf '%s\n' "$got6" | tr ' ' '\n' | grep -cE '^console=tty[0-9]+$'
 "$quiet" "$tmp/missing-cmdline.txt" "$tmp/missing-config.txt" >"$tmp/missing.out"
 grep -q 'skipping console setup' "$tmp/missing.out" || fail "missing cmdline did not skip"
 
-# The fan's steps (fan-steps.sh): about 5 °C above the firmware's, as a
+# The fan's steps (fan-steps.sh): about 5 °C above the firmware's, the
+# second one slower, as a
 # marked block of dtparams under [pi5] at the end of config.txt. The
 # installer sets them; the uninstaller takes them out again.
 fan="$root/display/deploy/fan-steps.sh"
@@ -413,8 +414,8 @@ printf '%s\n' "${stock_pi5[@]}" >"$tmp/fan.txt"
 cp "$tmp/fan.txt" "$tmp/fan.orig"
 "$fan" "$tmp/fan.txt" >"$tmp/fan.out"
 grep -q '55, 65, 72 and 78' "$tmp/fan.out" || fail "fan-steps.sh did not say what it set"
-want_block=$'# McFly: the fan steps 5 degrees up (display/deploy/fan-steps.sh)\n[pi5]\ndtparam=fan_temp0=55000\ndtparam=fan_temp1=65000\ndtparam=fan_temp2=72000\ndtparam=fan_temp3=78000\n[all]\n# McFly: end of the fan steps'
-[ "$(tail -n 8 "$tmp/fan.txt")" = "$want_block" ] || fail "the fan's steps are not the block under [pi5] at the end"
+want_block=$'# McFly: the fan steps 5 degrees up (display/deploy/fan-steps.sh)\n[pi5]\ndtparam=fan_temp0=55000\ndtparam=fan_temp1=65000\ndtparam=fan_temp1_speed=100\ndtparam=fan_temp2=72000\ndtparam=fan_temp3=78000\n[all]\n# McFly: end of the fan steps'
+[ "$(tail -n 9 "$tmp/fan.txt")" = "$want_block" ] || fail "the fan's steps are not the block under [pi5] at the end"
 [ "$(head -n 10 "$tmp/fan.txt")" = "$(cat "$tmp/fan.orig")" ] || fail "fan-steps.sh changed the rest of config.txt"
 cmp -s "$tmp/fan.txt.mcfly-backup" "$tmp/fan.orig" || fail "config.txt was not backed up before the fan's steps"
 # Again: nothing to do, nothing said.
@@ -425,7 +426,7 @@ cmp -s "$tmp/fan.txt" "$tmp/fan.once" || fail "a second fan-steps.sh run rewrote
 # Fan steps set by hand give way to the block, wherever they were.
 printf '%s\n' 'dtparam=fan_temp0=40000' '[pi5]' 'dtparam=fan_temp0_speed=90' 'dtparam=fan_temp1_hyst=2000' '[all]' >"$tmp/fan3.txt"
 "$fan" "$tmp/fan3.txt" >/dev/null
-[ "$(grep -c '^dtparam=fan_temp' "$tmp/fan3.txt")" -eq 4 ] || fail "hand-set fan steps were kept beside the block"
+[ "$(grep -c '^dtparam=fan_temp' "$tmp/fan3.txt")" -eq 5 ] || fail "hand-set fan steps were kept beside the block"
 grep -qx 'dtparam=fan_temp0=55000' "$tmp/fan3.txt" || fail "the block did not replace a hand-set step"
 # --remove puts config.txt back as it was, and says so once.
 "$fan" --remove "$tmp/fan.txt" >"$tmp/fan4.out"
