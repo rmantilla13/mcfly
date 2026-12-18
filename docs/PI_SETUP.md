@@ -418,7 +418,8 @@ runs on `/boot/firmware/config.txt`). With the screen saver up the Pi sits in
 the mid-60s, where the stock steps put the fan on its third step, about 7,400
 rpm; these keep it a step lower for the same work, a few degrees warmer and
 still under 80. The second step, where it then spends the day, turns at pwm
-100 instead of the firmware's 125, which is quieter again. `display/deploy/fan-steps.sh --remove` puts the firmware's
+100 instead of the firmware's 125, which is quieter again, and the third,
+which a spoken reply reaches in seconds, eases off at 69 °C instead of 67. `display/deploy/fan-steps.sh --remove` puts the firmware's
 steps back (the uninstaller does it too). Either takes a reboot. `pi-perf.sh`
 shows the fan's rpm.
 

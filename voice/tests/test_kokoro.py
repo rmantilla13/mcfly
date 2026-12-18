@@ -53,8 +53,12 @@ def test_the_first_piece_is_short_so_speech_starts_soon():
 class FakeKokoro:
     calls: list[tuple[str, str, float]] = []
 
-    def __init__(self, model: str, voices: str, espeak_config=None) -> None:
-        self.model, self.voices = model, voices
+    def __init__(self, session, voices: str, espeak_config=None) -> None:
+        self.session, self.voices = session, voices
+
+    @classmethod
+    def from_session(cls, session, voices: str, espeak_config=None) -> "FakeKokoro":
+        return cls(session, voices, espeak_config)
 
     def create(self, text: str, voice: str, speed: float, lang: str):
         FakeKokoro.calls.append((text, voice, speed))
@@ -68,6 +72,10 @@ def fake_kokoro(monkeypatch, tmp_path):
     module.Kokoro = FakeKokoro
     module.EspeakConfig = lambda **kw: kw
     monkeypatch.setitem(sys.modules, "kokoro_onnx", module)
+    ort = types.ModuleType("onnxruntime")
+    ort.SessionOptions = types.SimpleNamespace
+    ort.InferenceSession = lambda path, options, providers: (path, options)
+    monkeypatch.setitem(sys.modules, "onnxruntime", ort)
     FakeKokoro.calls = []
     folder = tmp_path / "kokoro"
     folder.mkdir()
@@ -85,6 +93,13 @@ def test_kokoro_streams_each_piece_in_order(fake_kokoro):
     assert all(v == "af_bella" and s == 1.2 for _, v, s in FakeKokoro.calls)
     assert all(len(a) == 2400 * 2 for a in audio)  # int16 mono
     assert int.from_bytes(audio[0][:2], "little", signed=True) == int(0.5 * 32767)
+
+
+def test_kokoro_renders_on_two_threads(fake_kokoro):
+    # All four cores heated the Pi to 79 °C and ran its fan at full while it spoke.
+    path, options = KokoroSynth(TtsConfig(), fake_kokoro)._kokoro.session
+    assert path.endswith("kokoro-v1.0.int8.onnx")
+    assert (options.intra_op_num_threads, options.inter_op_num_threads) == (2, 1)
 
 
 def test_kokoro_voice_and_speed_change_and_are_bounded(fake_kokoro):

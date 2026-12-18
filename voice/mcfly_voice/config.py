@@ -79,7 +79,9 @@ class SttConfig:
     compute_type: str = "int8"
     language: str = "en"
     beam_size: int = 1
-    threads: int = 0
+    # Two of the Pi's four cores: faster beside the display and the wake word
+    # than all four (1.9 s against 2.0 s for a sentence), and cooler.
+    threads: int = 2
     initial_prompt: str = ""
 
 

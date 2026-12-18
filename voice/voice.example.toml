@@ -86,8 +86,9 @@
 #language = "en"
 # 1 is the fastest; 5 is a little more accurate and slower.
 #beam_size = 1
-# CPU threads; 0 lets faster-whisper decide.
-#threads = 0
+# CPU threads; 0 lets faster-whisper decide. Two is faster on a Pi beside
+# the display and the wake word, and keeps it cooler.
+#threads = 2
 # Words that help with spelling, such as names and tickers: "McFly, Nvidia, Daily Pulse."
 #initial_prompt = ""
 

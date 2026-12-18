@@ -9,7 +9,9 @@
 # it, under the 80 °C where it starts slowing itself (vcgencmd
 # get_throttled), far from its 110 °C critical trip. The second step, where
 # the Pi then spends its day (64-65 °C, about 6,500 rpm), was still heard
-# across the room, so it turns at pwm 100 instead of 125.
+# across the room, so it turns at pwm 100 instead of 125. The third step
+# (72 °C), which a spoken reply reaches in seconds, eases off at 69 rather
+# than 67, so the fan settles soon after the voice stops.
 #
 # The settings are a marked block of dtparams under [pi5] at the end of
 # config.txt; other models don't have the fan. Safe to re-run: the block is
@@ -69,7 +71,7 @@ awk -v begin="$begin" -v end="$end" '
 if [ "$remove" -eq 0 ]; then
     {
         printf '%s\n' "$begin" '[pi5]'
-        printf 'dtparam=%s\n' fan_temp0=55000 fan_temp1=65000 fan_temp1_speed=100 fan_temp2=72000 fan_temp3=78000
+        printf 'dtparam=%s\n' fan_temp0=55000 fan_temp1=65000 fan_temp1_speed=100 fan_temp2=72000 fan_temp2_hyst=3000 fan_temp3=78000
         printf '%s\n' '[all]' "$end"
     } >>"$tmp"
 fi

@@ -64,6 +64,11 @@ _PIECE_MAX = 220
 # Pi Kokoro renders slower than real time (more so when it runs hot), so it's
 # kept short: render time grows with its length.
 _LEAD_MAX = 50
+# Two of the Pi's four cores. With all four (onnxruntime's default) beside the
+# display and the wake word, a 6.7 s sentence took 6.9-8.7 s, slowing as the
+# Pi heated to 79 °C and its fan went to full; on two it took 5.9 s and
+# peaked at 76 °C.
+_KOKORO_THREADS = 2
 
 
 def kokoro_dir(data_dir: Path) -> Path:
@@ -186,6 +191,7 @@ class KokoroSynth:
 
     def __init__(self, cfg: TtsConfig, data_dir: Path) -> None:
         import numpy as np  # noqa: F401 - with the `kokoro` extra
+        import onnxruntime as ort  # kokoro-onnx's own dependency
         from kokoro_onnx import Kokoro  # optional: the `kokoro` extra
 
         folder = kokoro_dir(data_dir)
@@ -193,7 +199,11 @@ class KokoroSynth:
         for path in (model, voices):
             if not path.exists():
                 raise FileNotFoundError(f"{path} not found (run: python -m mcfly_voice --download-models)")
-        self._kokoro = Kokoro(str(model), str(voices), espeak_config=_system_espeak())
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = _KOKORO_THREADS
+        options.inter_op_num_threads = 1
+        session = ort.InferenceSession(str(model), options, providers=["CPUExecutionProvider"])
+        self._kokoro = Kokoro.from_session(session, str(voices), espeak_config=_system_espeak())
         self.rate = KOKORO_RATE
         self.voice = cfg.kokoro_voice if cfg.kokoro_voice in KOKORO_VOICES else "af_heart"
         self.speed = min(2.0, max(0.5, cfg.speed))
