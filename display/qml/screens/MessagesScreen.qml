@@ -467,8 +467,10 @@ Item {
                     property real topOffset: 0
                     function remember() {
                         following = atYEnd
-                        const item = itemAt(0, contentY)
-                        topRow = item ? indexAt(0, contentY) : 0
+                        // In the gap between two rows, the one under it.
+                        const y = itemAt(0, contentY) ? contentY : contentY + spacing
+                        const item = itemAt(0, y)
+                        topRow = item ? indexAt(0, y) : 0
                         topOffset = item ? contentY - item.y : 0
                     }
                     function settle() {

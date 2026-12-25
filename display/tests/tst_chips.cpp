@@ -5,6 +5,8 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 
+#include "PanelFont.h"
+
 // Stands in for DisplayController: what the theme reads.
 class FakeDevice : public QObject
 {
@@ -76,6 +78,7 @@ class TestChips : public QObject
 private slots:
     void initTestCase()
     {
+        QVERIFY2(usePanelFont(), "the Inter font isn't installed");
         qmlRegisterSingletonInstance("McFly.Core", 1, 0, "Device", &m_device);
         m_engine = new QQmlEngine(this);
         m_engine->addImportPath(QStringLiteral(MCFLY_TEST_QML_DIR));

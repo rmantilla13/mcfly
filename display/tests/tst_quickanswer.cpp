@@ -11,6 +11,7 @@
 #include <QWebSocket>
 #include <QWebSocketServer>
 
+#include "PanelFont.h"
 #include "backend/SupabaseClient.h"
 #include "models/Assistant.h"
 #include "models/FeedStore.h"
@@ -98,6 +99,7 @@ class TestQuickAnswer : public QObject
 private slots:
     void initTestCase()
     {
+        QVERIFY2(usePanelFont(), "the Inter font isn't installed");
         QCoreApplication::setOrganizationName("McFly-tests");
         QCoreApplication::setApplicationName("tst_quickanswer");
         QSettings().clear();

@@ -70,7 +70,7 @@ pytest voice
 ```
 
 On a Mac: Postgres 17 needs `LC_ALL` set (run.sh does), Qt comes from
-Homebrew (`brew install qt cmake`), one dialog test wants the Inter font
+Homebrew (`brew install qt cmake`), the page tests want the panel's font, Inter
 (`brew install --cask font-inter`), and the boot-screen shell test only runs on
 Linux (GNU ps). `--screen <name> --screenshot out.png` on the display binary
 with `QT_QPA_PLATFORM=offscreen` gives a picture of any screen without a

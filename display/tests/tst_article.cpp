@@ -11,6 +11,7 @@
 #include <QQuickWindow>
 
 #include "FakeServer.h"
+#include "PanelFont.h"
 #include "backend/SupabaseClient.h"
 #include "models/ArticleReader.h"
 #include "models/FeedStore.h"
@@ -123,6 +124,7 @@ class TestArticle : public QObject
 private slots:
     void initTestCase()
     {
+        QVERIFY2(usePanelFont(), "the Inter font isn't installed");
         QNetworkProxy::setApplicationProxy(QNetworkProxy::NoProxy);
         QVERIFY(m_server.listen());
 

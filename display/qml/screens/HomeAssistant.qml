@@ -87,7 +87,7 @@ Item {
                 Layout.fillWidth: true
                 spacing: 12
                 Repeater {
-                    model: card.asked ? [qsTr("Answer %1").arg(Store.asks[0].agentName)] : (home.summary.chips || []).slice(0, Theme.mini ? 1 : 2)
+                    model: card.asked ? [qsTr("Answer %1").arg(Store.asks[0].agentName)] : (home.summary.chips || []).slice(0, Theme.mini || Theme.tall ? 1 : 2)
                     delegate: Rectangle {
                         id: chip
                         required property string modelData

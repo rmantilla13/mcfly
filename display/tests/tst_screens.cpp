@@ -11,6 +11,7 @@
 
 #include <functional>
 
+#include "PanelFont.h"
 #include "backend/SupabaseClient.h"
 #include "graphics/ScaledShader.h"
 #include "models/Assistant.h"
@@ -247,6 +248,7 @@ class TestScreens : public QObject
 private slots:
     void initTestCase()
     {
+        QVERIFY2(usePanelFont(), "the Inter font isn't installed");
         QCoreApplication::setOrganizationName("McFly-tests");
         QCoreApplication::setApplicationName("tst_screens");
         QSettings().clear();
@@ -756,24 +758,34 @@ private slots:
         QTRY_VERIFY(!thread->property("moving").toBool());
         QVERIFY(!thread->property("atYEnd").toBool() && !thread->property("atYBeginning").toBool());
         // The first whole message in sight, and where it is.
-        const auto top = [thread]() {
+        const auto first = [thread]() {
             QList<QQuickItem *> bubbles;
             collect(thread, QStringLiteral("messageBubble"), bubbles);
-            qreal first = 1e9;
+            QPair<qreal, QQuickItem *> top(1e9, nullptr);
             for (QQuickItem *b : std::as_const(bubbles)) {
                 const qreal y = b->mapToItem(thread, QPointF()).y();
-                if (y >= 0)
-                    first = qMin(first, y);
+                if (y >= 0 && y < top.first)
+                    top = {y, b};
             }
-            return first;
+            return top;
         };
-        const qreal at = top();
-        last.insert("status", QStringLiteral("Seen"));
-        messages.last() = last;
-        QQmlProperty::write(thread, "model", messages);
-        QTest::qWait(100);
-        QVERIFY(!thread->property("atYEnd").toBool() && !thread->property("atYBeginning").toBool());
-        QVERIFY2(qAbs(top() - at) < 1, qPrintable(QStringLiteral("%1, was %2").arg(top()).arg(at)));
+        const QString status[] = {QStringLiteral("Seen"), QStringLiteral("Sent")};
+        for (int i = 0; i < 2; ++i) {
+            if (i == 1) { // stopped in the gap between two messages
+                thread->setProperty("contentY", first().second->parentItem()->y() - thread->property("spacing").toReal() / 2);
+                QVERIFY(QMetaObject::invokeMethod(thread, "remember")); // as a flick does when it ends
+            }
+            const qreal at = first().first;
+            last.insert("status", status[i]);
+            messages.last() = last;
+            QQmlProperty::write(thread, "model", messages);
+            QTest::qWait(100);
+            const QString now = QStringLiteral("%1: %2, was %3; row %4, at %5 of %6").arg(status[i]).arg(first().first).arg(at)
+                                    .arg(thread->property("topRow").toInt()).arg(thread->property("contentY").toReal())
+                                    .arg(thread->property("contentHeight").toReal());
+            QVERIFY2(!thread->property("atYEnd").toBool() && !thread->property("atYBeginning").toBool(), qPrintable(now));
+            QVERIFY2(qAbs(first().first - at) < 1, qPrintable(now));
+        }
 
         // A new message brings the newest back.
         messages << last;

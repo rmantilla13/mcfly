@@ -6,6 +6,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 
+#include "PanelFont.h"
 #include "backend/SupabaseClient.h"
 #include "hardware/DisplayController.h"
 #include "hardware/PerfMonitor.h"
@@ -126,6 +127,7 @@ class TestSettings : public QObject
 private slots:
     void initTestCase()
     {
+        QVERIFY2(usePanelFont(), "the Inter font isn't installed");
         QCoreApplication::setOrganizationName("McFly-tests");
         QCoreApplication::setApplicationName("tst_settings");
         QSettings().clear();

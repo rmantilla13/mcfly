@@ -527,8 +527,6 @@ Item {
                             color: eventRow.modelData.clash === "conflict" ? Theme.danger : Theme.textMuted
                             font.pixelSize: Theme.mini ? Theme.fontXs : Theme.fontSm
                             wrapMode: Text.WordWrap
-                            maximumLineCount: 2 // the title is whole in its own row
-                            elide: Text.ElideRight
                         }
                     }
                 }

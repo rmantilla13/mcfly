@@ -8,6 +8,7 @@
 #include <QQuickWindow>
 #include <QTemporaryDir>
 
+#include "PanelFont.h"
 #include "games/ColorByNumber.h"
 #include "games/FourInARowEngine.h"
 #include "games/PenguinWorld.h"
@@ -71,6 +72,11 @@ class TestGames : public QObject
         return result;
     }
 
+    // What the controls beside a board take of their room, for the failure message.
+    QString stackRoom(QObject *game)
+    {
+        return eval(game, QStringLiteral("`: controls ${stack.childrenRect.width}x${stack.childrenRect.height} in ${stack.width}x${height}`")).toString();
+    }
     static QString winner(const QStringList &b)
     {
         static const int lines[8][3] = {{0, 1, 2}, {3, 4, 5}, {6, 7, 8}, {0, 3, 6},
@@ -256,6 +262,7 @@ class TestGames : public QObject
 private slots:
     void initTestCase()
     {
+        QVERIFY2(usePanelFont(), "the Inter font isn't installed");
         QVERIFY(m_storage.isValid());
         qmlRegisterSingletonInstance("McFly.Core", 1, 0, "Device", &m_device);
         qmlRegisterSingletonInstance("McFly.Core", 1, 0, "FourInARowEngine", &m_fourInARow);
@@ -813,7 +820,7 @@ private slots:
                     const QRectF stack = rect("stack");
                     QVERIFY2(stage.contains(stack), qPrintable(where));
                     QVERIFY2(stack.left() >= board.right(), qPrintable(where));
-                    QVERIFY2(eval(game, QStringLiteral("stack.childrenRect.width <= stack.width + 0.5")).toBool(), qPrintable(where));
+                    QVERIFY2(eval(game, QStringLiteral("stack.childrenRect.width <= stack.width + 0.5")).toBool(), qPrintable(where + stackRoom(game)));
                 } else {
                     const QRectF header = rect("header");
                     const QRectF button = rect("newRoundButton");
@@ -1807,7 +1814,7 @@ private slots:
                     QTest::qWait(20);
                     const QString where = QStringLiteral("%1x%2 %3x%3%4").arg(size.width()).arg(size.height()).arg(boxes)
                                               .arg(vsComputer ? QStringLiteral(" vs McFly") : QString());
-                    QVERIFY2(game->property("box").toReal() >= 64, qPrintable(where));
+                    QVERIFY2(game->property("box").toReal() >= 64, qPrintable(where + QStringLiteral(": a box is %1").arg(game->property("box").toReal())));
                     checkTargets(game.get(), 1);
                     checkSides(game.get(), QStringLiteral("newRoundButton"), where);
                     if (QTest::currentTestFailed())
@@ -1929,7 +1936,7 @@ private slots:
                 QVERIFY2(eval(game.get(), QStringLiteral("places[waste[waste.length - 1]].x + cardWidth <= tableLeft + 3 * slot")).toBool(), qPrintable(where));
                 if (game->property("side").toBool()) {
                     QVERIFY2(eval(game.get(), QStringLiteral("tableLeft + 7 * slot <= stack.x + 0.5 && stack.childrenRect.width <= stack.width + 0.5"
-                                                             " && stack.childrenRect.height <= height + 0.5")).toBool(), qPrintable(where));
+                                                             " && stack.childrenRect.height <= height + 0.5")).toBool(), qPrintable(where + stackRoom(game.get())));
                 } else {
                     QVERIFY2(eval(game.get(), QStringLiteral("header.y + header.height <= tableY && header.childrenRect.width <= header.width + 0.5"
                                                              " && tableLeft >= 0 && tableLeft + 7 * slot <= width + 0.5")).toBool(), qPrintable(where));
