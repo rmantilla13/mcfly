@@ -79,8 +79,8 @@ of the list; order and hide them in the console (Feed → Markets).
 ### Holdings, signals and the day's numbers (`data`)
 
 Three keys in a quote's `data` are drawn on the display: the holding on the
-symbol's tile and the total over the Markets grid and on Home's ticker, the
-signals as a dot on the tile and a list in its detail, the numbers in the
+symbol's page and the total over Markets' holdings and on Home, the signals
+on its page (a `watch` one beside its name in the list too), the numbers in the
 detail (the day and 52-week ranges as bars, with where the price sits). The
 iPhone's Markets (McFlyKit `Holdings`) and the console's Feed → Markets
 (`lib/holdings.ts`) shape them the same way and show them too.
@@ -103,7 +103,7 @@ iPhone's Markets (McFlyKit `Holdings`) and the console's Feed → Markets
 | `position` | `shares`, `avg_cost`, `value`, `day_change`, `total_change`, `total_change_pct`, `weight_pct`; numbers or numeric strings. The display works out what's missing: value from shares × price, the gain from the average cost, today's move from shares × change, the weight from the total |
 | `signals` | up to six, each `{ "text", "tone" }` with tone `up`, `down` or `watch` (a plain string is `watch`). Facts with a direction ("crossed its 50-day average", "volume 2× average", "earnings Thursday"), not advice |
 | `stats` | `open`, `high`, `low`, `prev_close`, `volume`, `avg_volume`, `market_cap`, `pe`, `low_52w`, `high_52w`, `dividend_yield` (%), `earnings` (text, ≤40); any subset |
-| `intraday` | today's session for the day chart: `{ "interval": "10minute", "open": 1792157400, "close": 1792180800, "points": [[1792157400, 772.31], ...] }`. `open` and `close` are the session's bounds and each point is `[epoch seconds, price]`, oldest first, so the line is laid out on the whole session and fills in toward the close; the newest point is the price now. Two points or more. The tile's line is today's prices too, and the push history when there is none |
+| `intraday` | today's session for the day chart: `{ "interval": "10minute", "open": 1792157400, "close": 1792180800, "points": [[1792157400, 772.31], ...] }`. `open` and `close` are the session's bounds and each point is `[epoch seconds, price]`, oldest first, so the line is laid out on the whole session and fills in toward the close; the newest point is the price now. Two points or more. The row's line is today's prices too, and the push history when there is none |
 
 A holding and its signals count only while they are part of the agent's
 newest push: send every symbol you hold in each push, and one you sold
@@ -358,16 +358,17 @@ curl -X POST "$MCFLY_URL/functions/v1/ingest/todos" \
 | `notes` (≤2000), `all_day`, `data` | optional |
 
 The answer's `ids` are the stored rows' ids, in order. At most 200 per push.
-Home's timeline shows today's: reminders at their time, todos due today,
-overdue or undated at the top of the day. The assistant reads the open ones
+The display's Home shows what's still ahead today, reminders and todos among
+the events, and its Calendar lists each under the day it's due (overdue and
+undated ones under today). The assistant reads the open ones
 and can check any of them off when asked. McFly's own (added by asking it)
 belong to the built-in agent "McFly", which has no key.
 
 ## Asks (a question for you, and your answer)
 
 An agent that needs a decision asks, and reads the answer back. The
-question shows on the display (a card at the top of the screen, with a
-button per choice), in the app and on the console until you answer, the
+question shows on the display (on Home under "Needs you", and as a banner
+over any other page; it opens with a button per choice), in the app and on the console until you answer, the
 agent takes it back, or it runs out. Answer with a tap, or ask McFly
 ("tell Grok to ship it"). Nothing is sent to the agent: it reads the answer
 when it's ready.

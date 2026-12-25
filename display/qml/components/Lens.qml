@@ -88,7 +88,7 @@ Item {
         visible: !lens.fallback && lens.width > 0 && lens.height > 0
         // Cached: the glass is drawn again only when what it shows changes
         // (it moves, the palette fades), not on every frame something else
-        // moves (Home's ticker runs at the display's rate). That is rare, so
+        // moves. That is rare, so
         // the one extra frame Qt draws after a layer changes costs nothing
         // here. A texel a pixel.
         // Not a wash: the rail caches that one whole, at a quarter size.

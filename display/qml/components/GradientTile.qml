@@ -75,9 +75,7 @@ Item {
     // ---- Read-only helpers for content on top
     readonly property color ink: _mixc(_inkL, _inkD, _inkDk)            // titles, numbers
     readonly property color inkMuted: _mixc(_mutedL, _mutedD, _inkDk)   // secondary text
-    readonly property color strong: _mixc(_strongL, _strongD, _inkDk)   // fills, icons
     readonly property color glassFill: Qt.rgba(1, 1, 1, 0.50 - 0.42 * _dk)
-    readonly property color glassStroke: Qt.rgba(1, 1, 1, 0.85 - 0.65 * _dk)
     // Tiles stop while the screen is idle; a screen saver's own backdrop opts
     // back in (and still stops once the panel is off).
     property bool whileIdle: false
@@ -211,8 +209,6 @@ Item {
     readonly property color _inkD:    Qt.hsla(_h, Math.min(_s, 0.25), 0.96, 1)
     readonly property color _mutedL:  Qt.hsla(_h, Math.min(_s, 0.38), 0.26, 1)
     readonly property color _mutedD:  Qt.hsla(_h, Math.min(_s, 0.25), 0.87, 1)
-    readonly property color _strongL: Qt.hsla(_h, _ramp(_s, 0.40, 0.62), 0.42, 1)
-    readonly property color _strongD: Qt.hsla(_h, _ramp(_s, 0.40, 0.62), 0.72, 1)
 
     // Drift clock: seconds of drift as a plain double that never wraps,
     // started from the wall clock; night runs a little slower. Capped

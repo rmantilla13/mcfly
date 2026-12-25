@@ -41,7 +41,7 @@ Item {
         _toY = y
     }
     readonly property var brief: Store.latestBrief
-    readonly property string markets: Store.quotes.slice(0, Theme.mini ? 3 : 5).map(q => q.symbol + " " + q.pctLabel).join("   ·   ")
+    readonly property string markets: Store.quotes.slice(0, Theme.mini ? 3 : 5).map(q => q.symbol + "\u00a0" + q.pctLabel).join(Theme.tall ? "     " : "   ·   ")
 
     Timer { interval: 1000; running: true; repeat: true; onTriggered: clock.now = new Date() }
     Timer {
@@ -117,6 +117,8 @@ Item {
             color: backdrop.ink
             font.pixelSize: Theme.fontMd
             font.weight: Font.DemiBold
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
             elide: Text.ElideRight
         }
         Label {

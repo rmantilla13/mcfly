@@ -16,7 +16,6 @@ Item {
     property real baseY: -1
     property color color: Theme.gain
     property color baseColor: Theme.textMuted
-    property color labelColor: Theme.textMuted
     property real lineWidth: 3
     property string openLabel: ""
     property string closeLabel: ""
@@ -119,7 +118,7 @@ Item {
         anchors.bottom: parent.bottom
         implicitHeight: openText.implicitHeight
         height: implicitHeight
-        Label { id: openText; anchors.left: parent.left; text: chart.openLabel; color: chart.labelColor; font.pixelSize: Theme.fontXs }
-        Label { anchors.right: parent.right; text: chart.closeLabel; color: chart.labelColor; font.pixelSize: Theme.fontXs }
+        Label { id: openText; anchors.left: parent.left; text: chart.openLabel; color: Theme.textMuted; font.pixelSize: Theme.fontXs }
+        Label { anchors.right: parent.right; text: chart.closeLabel; color: Theme.textMuted; font.pixelSize: Theme.fontXs }
     }
 }

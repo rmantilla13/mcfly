@@ -67,7 +67,9 @@ class TestSettings : public QObject
         m_window->resize(w, h);
         QQmlComponent component(m_engine);
         component.setData("import QtQuick\nimport McFly\n"
-                          "Rectangle { color: Theme.background; property alias sheet: s; SettingsSheet { id: s } }",
+                          "Rectangle { color: Theme.background; property alias sheet: s; property int below: 0\n"
+                          "TapHandler { onTapped: parent.below++ }\n"
+                          "SettingsSheet { id: s } }",
                           QUrl());
         m_root = component.create();
         if (!m_root) {
@@ -86,6 +88,32 @@ class TestSettings : public QObject
             QMetaObject::invokeMethod(sheet(), method, Q_ARG(QVariant, arg));
         else
             QMetaObject::invokeMethod(sheet(), method);
+    }
+    void tap(QQuickItem *item)
+    {
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+    }
+    QString page() { return sheet()->property("page").toString(); }
+    // Everything drawn on the open page, and how far past its sides it reaches.
+    QString pastTheSides()
+    {
+        auto *page = sheet()->property("currentPage").value<QQuickItem *>();
+        if (!page)
+            return QStringLiteral("no page");
+        if (page->width() > named(QStringLiteral("settingsBody"))->width() + 0.5)
+            return QStringLiteral("the page is wider than the body");
+        QList<QQuickItem *> stack{page};
+        while (!stack.isEmpty()) {
+            QQuickItem *item = stack.takeLast();
+            if (!item->isVisible() || item->opacity() == 0)
+                continue;
+            const QRectF r = item->mapRectToItem(page, QRectF(0, 0, item->width(), item->height()));
+            if (r.left() < -1 || r.right() > page->width() + 1)
+                return QStringLiteral("%1 (%2) at %3..%4 of %5").arg(QString::fromLatin1(item->metaObject()->className()),
+                           item->objectName()).arg(r.left()).arg(r.right()).arg(page->width());
+            stack << item->childItems();
+        }
+        return {};
     }
     void settle() { QTest::qWait(450); } // the sheet's entrance and a tab's fade
     void shoot(const QString &name)
@@ -204,20 +232,8 @@ private slots:
             QCOMPARE(popup->property("height").toReal(), height);
 
             // Nothing on the page reaches past the body's sides.
-            auto *page = sheet()->property("currentPage").value<QQuickItem *>();
-            QVERIFY(page);
-            QVERIFY2(page->width() <= body->width() + 0.5, qPrintable(id));
-            QList<QQuickItem *> stack{page};
-            while (!stack.isEmpty()) {
-                QQuickItem *item = stack.takeLast();
-                if (!item->isVisible() || item->opacity() == 0)
-                    continue;
-                const QRectF r = item->mapRectToItem(page, QRectF(0, 0, item->width(), item->height()));
-                QVERIFY2(r.left() >= -1 && r.right() <= page->width() + 1,
-                         qPrintable(QStringLiteral("%1: %2 (%3) at %4..%5 of %6").arg(id, QString::fromLatin1(item->metaObject()->className()),
-                                    item->objectName()).arg(r.left()).arg(r.right()).arg(page->width())));
-                stack << item->childItems();
-            }
+            const QString past = pastTheSides();
+            QVERIFY2(past.isEmpty(), qPrintable(id + QStringLiteral(": ") + past));
             shoot(QStringLiteral("settings-%1x%2-%3").arg(w).arg(h).arg(id));
         }
 
@@ -272,18 +288,166 @@ private slots:
         QVERIFY(named(QStringLiteral("settingsTabs"))->isVisible());
     }
 
-    // A page change clears a half-typed Wi-Fi join and any confirmation.
+    // Another tab clears a half-typed Wi-Fi join and any confirmation.
     void changingTabResets()
     {
         QVERIFY(show(1280, 800));
         call("openWifi");
         sheet()->setProperty("joinSsid", QStringLiteral("Upstairs"));
-        sheet()->setProperty("confirmingPower", QStringLiteral("reboot"));
+        QCOMPARE(page(), QStringLiteral("join"));
         sheet()->setProperty("tab", QStringLiteral("system"));
         QCOMPARE(sheet()->property("joinSsid").toString(), QString());
-        QCOMPARE(sheet()->property("confirmingPower").toString(), QString());
+        QCOMPARE(page(), QString());
+        call("openPage", QStringLiteral("reboot"));
+        settle();
+        QVERIFY(named(QStringLiteral("confirm")));
+        sheet()->setProperty("tab", QStringLiteral("screen"));
+        QCOMPARE(page(), QString());
+        settle();
+        QVERIFY(!named(QStringLiteral("confirm")));
         QVERIFY(!sheet()->property("typing").toBool());
         QVERIFY(named(QStringLiteral("settingsTabs"))->isVisible());
+    }
+
+    // A setting with several choices: its row opens a page of them, a tap
+    // applies one at once, and the row says so on the way back.
+    void choosingFromAPage()
+    {
+        QVERIFY(show(1280, 800));
+        m_device->setScreensaver(QStringLiteral("ambient"));
+        call("open");
+        settle();
+        QQuickItem *row = named(QStringLiteral("row-saver"));
+        QCOMPARE(row->property("value").toString(), QStringLiteral("Ambient"));
+        tap(row);
+        QCOMPARE(page(), QStringLiteral("saver"));
+        settle();
+        QVERIFY(!named(QStringLiteral("settingsTabs"))->isVisible());
+        QCOMPARE(named(QStringLiteral("settingsTitle"))->property("text").toString(), QStringLiteral("Screen saver"));
+        tap(named(QStringLiteral("choice-poster")));
+        QCOMPARE(m_device->screensaver(), QStringLiteral("poster"));
+        QCOMPARE(page(), QStringLiteral("saver")); // still there, to try another
+        tap(named(QStringLiteral("settingsBack")));
+        QCOMPARE(page(), QString());
+        settle();
+        QCOMPARE(row->property("value").toString(), QStringLiteral("Poster"));
+        QVERIFY(named(QStringLiteral("settingsTabs"))->isVisible());
+
+        // Closing on a page leaves the sheet on the first tab, no page open.
+        call("openTab", QStringLiteral("system"));
+        call("openPage", QStringLiteral("off"));
+        settle();
+        call("close");
+        QTRY_COMPARE(tab(), QStringLiteral("screen"));
+        QCOMPARE(page(), QString());
+    }
+
+    // The switch and the row round it flip the setting once each.
+    void switchesFlipOnce()
+    {
+        QVERIFY(show(1280, 800));
+        call("open");
+        settle();
+        QSignalSpy spy(m_device, &DisplayController::darkModeChanged);
+        const bool before = m_device->darkMode();
+        QQuickItem *row = named(QStringLiteral("row-dark"));
+        tap(row);
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(m_device->darkMode(), !before);
+        QTest::qWait(600); // not a double tap
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, row->mapToScene(QPointF(row->width() - 60, row->height() / 2)).toPoint());
+        QCOMPARE(spy.count(), 2);
+        QCOMPARE(m_device->darkMode(), before);
+    }
+
+    void nothingBehindTakesATap_data()
+    {
+        QTest::addColumn<int>("w");
+        QTest::addColumn<int>("h");
+        QTest::addColumn<bool>("scrolls");
+        QTest::newRow("a tab that fits") << 1920 << 1080 << false;
+        QTest::newRow("a tab that scrolls") << 800 << 480 << true;
+    }
+    // A tap on the sheet is the sheet's: what is behind it never gets one,
+    // from a finger or a mouse, on a row or beside one.
+    void nothingBehindTakesATap()
+    {
+        QFETCH(int, w);
+        QFETCH(int, h);
+        QFETCH(bool, scrolls);
+        QVERIFY(show(w, h));
+        call("openTab", QStringLiteral("account"));
+        settle();
+        QCOMPARE(named(QStringLiteral("settingsBody"))->property("interactive").toBool(), scrolls);
+        static QPointingDevice *finger = QTest::createTouchDevice();
+        const auto touch = [this](const QPoint &at) {
+            QTest::touchEvent(m_window, finger).press(0, at, m_window);
+            QTest::touchEvent(m_window, finger).release(0, at, m_window);
+        };
+        QQuickItem *row = named(QStringLiteral("row-agents"));
+        QQuickItem *title = named(QStringLiteral("settingsTitle"));
+        const QPoint onRow = row->mapToScene(QPointF(200, row->height() / 2)).toPoint();
+        const QPoint onTitle = title->mapToScene(QPointF(title->width() / 2, title->height() / 2)).toPoint();
+
+        touch(onTitle);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, onTitle);
+        QCOMPARE(m_root->property("below").toInt(), 0);
+        touch(onRow);
+        QCOMPARE(page(), QStringLiteral("agents"));
+        QCOMPARE(m_root->property("below").toInt(), 0);
+        call("back");
+        settle();
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, onRow);
+        QCOMPARE(page(), QStringLiteral("agents"));
+        QCOMPARE(m_root->property("below").toInt(), 0);
+    }
+
+    // A finger still scrolls a tab that is taller than the sheet.
+    void aFingerScrolls()
+    {
+        QVERIFY(show(1280, 800));
+        call("openTab", QStringLiteral("system"));
+        settle();
+        QQuickItem *body = named(QStringLiteral("settingsBody"));
+        const QPoint from = body->mapToScene(QPointF(200, body->height() - 80)).toPoint();
+        static QPointingDevice *finger = QTest::createTouchDevice();
+        QTest::touchEvent(m_window, finger).press(0, from, m_window);
+        for (int dy = 20; dy <= 200; dy += 20) {
+            QTest::qWait(16);
+            QTest::touchEvent(m_window, finger).move(0, from - QPoint(0, dy), m_window);
+        }
+        QVERIFY2(body->property("contentY").toReal() > 100, qPrintable(QString::number(body->property("contentY").toReal())));
+        QTest::touchEvent(m_window, finger).release(0, from - QPoint(0, 200), m_window);
+        QCOMPARE(page(), QString());
+    }
+
+    void pagesFit_data()
+    {
+        QTest::addColumn<int>("w");
+        QTest::addColumn<int>("h");
+        QTest::newRow("1280x800") << 1280 << 800;
+        QTest::newRow("1920x1080") << 1920 << 1080;
+        QTest::newRow("800x480") << 800 << 480;
+        QTest::newRow("720x1280") << 720 << 1280;
+    }
+    // Every page a row opens has a title and stays between the sheet's sides.
+    void pagesFit()
+    {
+        QFETCH(int, w);
+        QFETCH(int, h);
+        QVERIFY(show(w, h));
+        call("open");
+        for (const char *id : {"home", "saver", "backdrop", "weather", "wakeword", "voice", "answers", "agents", "addAgent",
+                               "calendars", "addCalendar", "memory", "addMemory", "repair", "off", "bedtime", "wake",
+                               "restart", "reboot"}) {
+            call("openPage", QString::fromLatin1(id));
+            settle();
+            const QString past = pastTheSides();
+            QVERIFY2(past.isEmpty(), qPrintable(QString::fromLatin1(id) + QStringLiteral(": ") + past));
+            QVERIFY2(!named(QStringLiteral("settingsTitle"))->property("text").toString().isEmpty(), id);
+            shoot(QStringLiteral("page-%1x%2-%3").arg(w).arg(h).arg(QString::fromLatin1(id)));
+            call("back");
+        }
     }
 };
 

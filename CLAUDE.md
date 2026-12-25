@@ -45,12 +45,14 @@ into display-ready maps (labels, colors, sparkline points); QML binds to
 them and does no formatting. A QML `TypeError … of undefined` means a
 property is missing from the store, not a QML bug.
 
-**Design language is the Ohana one.** `Theme.qml` tokens, `GradientTile` for
-highlight tiles, `SpectrumGlow` for voice, cards on `Theme.surface`, the nav
-rail, and glass controls: `Lens` (with `Glass.qml`) under buttons, chips and
+**Design language is the Ohana one.** `Theme.qml` tokens, one `GradientTile`
+for the highlight, `SpectrumGlow` for voice, surfaces on `Theme.surface`, the
+nav rail, and glass controls: `Lens` (with `Glass.qml`) under buttons, chips and
 the chosen state, `Glass.ink` on an active one. Hit targets 64 px, type
 readable from across the room. Dark mode and the time-of-day palette come
-from the same tokens.
+from the same tokens. **Keep the display calm:** one main thing a screen, rows
+(`RowList`, `ListRow`) rather than boxes, a detail as a page of its own, each
+fact once, a new page behind More; the rules are in `display/docs/LAYOUTS.md`.
 
 **The kiosk's boot and tty rules are tested** (`display/tests/kiosk_boot_test.sh`,
 `bootscreen_test.sh`): the unit files, `install-pi.sh` and the boot video

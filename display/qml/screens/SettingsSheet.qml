@@ -4,32 +4,33 @@ import QtQuick.Layouts
 import McFly
 import McFly.Core
 
-// Display settings, from the gear in the nav rail, in tabs:
-//   Screen   Home's layout, the screen saver, dark mode, the backdrop
-//   Voice    the wake word, McFly's voice, the speakers, who answers, and
-//            whether the voice service and a mic are there
+// Display settings, from Settings on More, in tabs:
+//   Screen   Home's layout, dark mode, the screen saver and what is behind it
+//   Voice    the wake word, McFly's voice, who answers, the speakers and mic
 //   Wi-Fi    on or off, the network and address, joining another
 //   Account  agents, calendars, memory, re-pairing
 //   System   sleep, restart and reboot, about this display
 //   Admin    switches for working on McFly
-// The setup screen opens it on Wi-Fi; until the display is paired the
-// re-pairing part and the codes to scan stay hidden.
+// A tab is groups of rows, each with its value. A setting with more than two
+// choices opens a page of its own inside the sheet (`page`), and a choice
+// applies at once. The setup screen opens the sheet on Wi-Fi; until the
+// display is paired the re-pairing row and the codes to scan stay hidden.
 Popup {
     id: sheet
     modal: true
     // While the Wi-Fi password keyboard is up, the sheet fits in the room
-    // above it and scrolls the field into view.
-    // (Settable so a test can stand in for the keyboard.)
+    // above it. (Settable so a test can stand in for the keyboard.)
     property real keyboardHeight: Qt.inputMethod.visible ? Qt.inputMethod.keyboardRectangle.height : 0
-    readonly property int edge: Theme.mini ? 8 : Theme.tall ? 16 : 32
-    readonly property real room: (parent ? parent.height : 800) - keyboardHeight - 2 * edge
+    // The small tiers give it the whole window.
+    readonly property int edge: Theme.paned ? 40 : 0
     x: parent ? Math.round((parent.width - width) / 2) : 0
-    y: Math.round(edge + (room - height) / 2)
-    Behavior on y { enabled: sheet.opened; NumberAnimation { duration: Theme.smooth; easing.type: Easing.OutCubic } }
-    width: Math.min(parent ? parent.width - 2 * edge : 1100, Theme.paned ? 1100 : 10000)
-    height: Math.min(room, chrome.implicitHeight + topPadding + bottomPadding)
+    y: edge
+    width: Math.min(parent ? parent.width - 2 * edge : 960, !Theme.paned ? 10000 : Theme.wide ? 1200 : 960)
+    height: (parent ? parent.height : 800) - keyboardHeight - 2 * edge
     Behavior on height { enabled: sheet.opened; NumberAnimation { duration: Theme.smooth; easing.type: Easing.OutCubic } }
-    padding: Theme.mini ? 18 : Theme.compact ? 28 : 36
+    padding: Theme.mini ? 16 : Theme.tall ? 24 : Theme.compact ? 28 : 36
+    topPadding: Theme.compact && Theme.paned ? 24 : padding
+    bottomPadding: Theme.mini ? 0 : 12   // the rows scroll out at the edge
     closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnEscape
 
     property string tab: "screen"         // one of `tabs`
@@ -39,48 +40,36 @@ Popup {
                                  { id: "account", label: qsTr("Account"), icon: "link" },
                                  { id: "system", label: qsTr("System"), icon: "power" },
                                  { id: "admin", label: qsTr("Admin"), icon: "chart" }]
-    readonly property Item currentPage: ({ screen: screenPage, voice: voicePage, wifi: wifiPage, account: accountPage,
-                                           system: systemPage, admin: adminPage })[tab] || null
-    readonly property real tallest: Math.max(screenPage.implicitHeight, voicePage.implicitHeight, wifiPage.implicitHeight,
-                                             accountPage.implicitHeight, systemPage.implicitHeight, adminPage.implicitHeight)
+    // The page open over the tab (a key of pageLoader's map), "" for none.
+    property string page: ""
+    readonly property Item currentPage: page !== "" ? pageLoader.item : tabLoader.item
     readonly property bool typing: keyboardHeight > 0
-    property bool confirmingRepair: false
-    property string confirmingPower: ""   // "" | restart | reboot
-    property string joinSsid: ""
-    // No join under way (Cancel, joined, another tab): the keyboard goes,
-    // and with it the title and tabs come back. On the smallest panel they
-    // step aside while it is up, so it must never stay up on its own.
-    onJoinSsidChanged: if (joinSsid === "") Qt.inputMethod.hide()
-    Connections {
-        target: System
-        function onWifiChanged() {
-            if (sheet.joinSsid !== "" && System.wifiSsid === sheet.joinSsid)
-                sheet.joinSsid = ""
-        }
-        function onPasswordNeeded(ssid) {
-            if (sheet.tab !== "wifi")
-                return
-            sheet.joinSsid = ssid
-            wifiPassword.text = ""
-            wifiPassword.forceActiveFocus()
-        }
+    readonly property bool paired: Store.mode !== "pairing"
+
+    // Where the tab was scrolled to, for the way back.
+    property real tabY: 0
+    function openPage(id) {
+        if (page === "")
+            tabY = body.contentY
+        page = id
     }
-    onOpened: System.refresh()
-    onClosed: {
-        confirmingRepair = false
-        confirmingPower = ""
+    function back() {
         joinSsid = ""
-        tab = "screen"
-        Qt.inputMethod.hide()
+        page = ({ addAgent: "agents", addCalendar: "calendars", addMemory: "memory" })[page] || ""
+    }
+    onPageChanged: {
+        if (page !== "join")
+            joinSsid = ""
+        body.contentY = page === "" ? tabY : 0
+        settle.restart()
     }
     onTabChanged: {
-        if (tab === "wifi")
-            System.scanWifi()
-        else
-            joinSsid = ""
-        confirmingRepair = false
-        confirmingPower = ""
+        tabY = 0
+        page = ""
         body.contentY = 0
+        settle.restart()
+        if (tab === "wifi")
+            whenFree("scan", () => System.scanWifi())
     }
     // Opens on a tab (an id in `tabs`; Screen for any other).
     function openTab(id) {
@@ -89,7 +78,71 @@ Popup {
     }
     function openWifi() { openTab("wifi") }
     function openAdmin() { openTab("admin") }
-    readonly property bool paired: Store.mode !== "pairing"
+    onOpened: System.refresh()
+    onClosed: {
+        page = ""
+        tab = "screen"
+        Qt.inputMethod.hide()
+    }
+
+    // The network whose password is being asked for: its page is open for as
+    // long as there is one. Once there isn't (back, joined, another tab) the
+    // keyboard goes, and with it the room it took.
+    property string joinSsid: ""
+    onJoinSsidChanged: {
+        if (joinSsid !== "") {
+            openPage("join")
+        } else {
+            if (page === "join")
+                page = ""
+            toldAbout = ""
+            Qt.inputMethod.hide()
+        }
+    }
+    function join(ssid, password, saved) {
+        whenFree("join " + ssid, () => System.connectWifi(ssid, password, saved))
+    }
+
+    // The system does one thing at a time and drops what it is asked in the
+    // meantime, and looking for networks can take half a minute: a tap waits
+    // here for its turn. `asked` is what the last one was for, until it is done.
+    property var waiting: []
+    property string asked: ""
+    // What the system's last message is about. The message is shown where that
+    // was asked, unless it only says that it worked: the rows show that.
+    property string toldAbout: ""
+    readonly property bool wentWell: toldAbout === "wifi on" ? System.wifiEnabled : toldAbout === "wifi off" ? !System.wifiEnabled
+                                     : toldAbout === "reboot" ? System.busy : toldAbout === "join " + System.wifiSsid
+    function whenFree(what, action) {
+        asked = what
+        waiting = waiting.filter(w => w.what !== what).concat([{ what: what, action: action }])
+        next()
+    }
+    function next() {
+        if (System.busy)
+            return
+        if (waiting.length === 0) {
+            asked = ""
+            return
+        }
+        const first = waiting[0]
+        waiting = waiting.slice(1)
+        first.action()
+        Qt.callLater(next)
+    }
+    Connections {
+        target: System
+        function onBusyChanged() { Qt.callLater(sheet.next) }
+        function onMessageChanged() { sheet.toldAbout = sheet.asked }
+        function onWifiChanged() {
+            if (sheet.joinSsid !== "" && System.wifiSsid === sheet.joinSsid)
+                sheet.joinSsid = ""
+        }
+        function onPasswordNeeded(ssid) {
+            if (sheet.tab === "wifi")
+                sheet.joinSsid = ssid
+        }
+    }
 
     // Like every dialog and sheet, it closes when the display goes idle.
     Connections {
@@ -108,1477 +161,774 @@ Popup {
     }
     exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.smooth } }
 
-    background: Rectangle { radius: 32; color: Theme.surface }
+    background: Rectangle {
+        radius: Theme.paned ? 32 : 0
+        color: Theme.surface
+        // A row's handler lets a press through, and a modal popup doesn't stop
+        // it: without this the page behind takes the tap too.
+        TapHandler { gesturePolicy: TapHandler.WithinBounds }
+    }
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.35) }
 
-    readonly property string modeLabel: Store.mode === "demo" ? qsTr("Demo · sample data")
-                                      : Store.mode === "pairing" ? qsTr("Waiting to be paired")
-                                      : Store.online ? qsTr("Live · online") : qsTr("Live · offline")
-
-    // Choices for Sleep → Turn screen off, in seconds; 0 is never.
+    // ---- The choices: a row shows the name of the one in use, its page all.
+    readonly property var homes: [{ id: "today", label: qsTr("Today"), detail: qsTr("What's next, then the day") },
+                                  { id: "bento", label: qsTr("Bento"), detail: qsTr("Tiles for briefs, markets and news") },
+                                  { id: "assistant", label: qsTr("Assistant"), detail: qsTr("McFly sums up the day first") }]
+    readonly property var savers: [{ id: "ambient", label: qsTr("Ambient"), detail: qsTr("The clock, what's next and cards") },
+                                   { id: "headlines", label: qsTr("Headlines"), detail: qsTr("Stories, one at a time") },
+                                   { id: "clock", label: qsTr("Clock"), detail: qsTr("The time, the brief and the markets") },
+                                   { id: "poster", label: qsTr("Poster"), detail: qsTr("A huge clock and what's next") },
+                                   { id: "split", label: qsTr("Split"), detail: qsTr("The clock beside one card") },
+                                   { id: "dayline", label: qsTr("Day line"), detail: qsTr("Today as a ribbon") },
+                                   { id: "bento", label: qsTr("Bento"), detail: qsTr("Everything, in tiles") },
+                                   { id: "dial", label: qsTr("Dial"), detail: qsTr("The next twelve hours round the clock") },
+                                   { id: "ticker", label: qsTr("Ticker"), detail: qsTr("The clock over rolling markets") }]
+    readonly property var backdrops: [{ id: "mesh", label: qsTr("Mesh"), detail: qsTr("Soft colors, drifting") },
+                                      { id: "arc", label: qsTr("Arc"), detail: qsTr("Northern lights across the sky") },
+                                      { id: "ribbons", label: qsTr("Ribbons"), detail: qsTr("Thin curtains of light") },
+                                      { id: "dawn", label: qsTr("Dawn"), detail: qsTr("A glow on the horizon") },
+                                      { id: "silk", label: qsTr("Silk"), detail: qsTr("Folds of satin") },
+                                      { id: "pillars", label: qsTr("Pillars"), detail: qsTr("Rays from the ground") }]
+    // What falls over the backdrop: by the season where the display is
+    // (DisplayController::weatherFor), or one all year.
+    readonly property var weathers: [{ id: "off", label: qsTr("Off") }, { id: "season", label: qsTr("By the season") },
+                                     { id: "snow", label: qsTr("Snow") }, { id: "petals", label: qsTr("Petals") },
+                                     { id: "fireflies", label: qsTr("Fireflies") }, { id: "leaves", label: qsTr("Leaves") }]
+    readonly property var voices: [{ id: "af_heart", label: qsTr("Heart"), detail: qsTr("A woman's voice") },
+                                   { id: "af_bella", label: qsTr("Bella"), detail: qsTr("A woman's voice") },
+                                   { id: "am_michael", label: qsTr("Michael"), detail: qsTr("A man's voice") },
+                                   { id: "am_fenrir", label: qsTr("Fenrir"), detail: qsTr("A man's voice") }]
+    readonly property string accountAnswers: Store.assistantProvider === "grok" ? "Grok" : "Claude"
+    readonly property var answerers: [{ id: "", label: qsTr("Your account's choice"), detail: qsTr("%1 at the moment").arg(accountAnswers) },
+                                      { id: "claude", label: "Claude", detail: qsTr("Always, on this display") },
+                                      { id: "grok", label: "Grok", detail: qsTr("Always, on this display") }]
+    // In seconds; 0 is never. The console can set one that isn't in the list:
+    // it is listed too while it is the one in use.
     readonly property var offChoices: [0, 300, 600, 900, 1800, 3600, 7200, 14400]
+    readonly property int offExtra: offChoices.includes(Device.offAfterSec) ? -1 : Device.offAfterSec
+    readonly property var offTimes: offChoices.concat(offExtra < 0 ? [] : [offExtra]).sort((a, b) => a - b).map(
+                                        sec => ({ id: sec, label: durationLabel(sec), detail: sec === 0 ? qsTr("The screen saver stays on") : "" }))
 
-    // The next choice up (dir > 0) or down from the current delay, which may
-    // sit between two of them; undefined at either end.
-    function offStep(dir) {
-        const now = Device.offAfterSec
-        if (dir > 0)
-            return offChoices.find(sec => sec > now)
-        return offChoices.slice().reverse().find(sec => sec < now)
-    }
-
+    function nameOf(options, id) { return (options.find(o => o.id === id) || { label: "" }).label }
     function durationLabel(sec) {
         if (sec <= 0)
             return qsTr("Never")
         if (sec < 3600)
-            return qsTr("%1 min").arg(Math.round(sec / 60))
+            return qsTr("%1 minutes").arg(Math.round(sec / 60))
         const hours = Math.round(sec / 360) / 10
         return hours === 1 ? qsTr("1 hour") : qsTr("%1 hours").arg(hours)
     }
-
     function clockLabel(minuteOfDay) {
-        return Qt.formatTime(new Date(2000, 0, 1, Math.floor(minuteOfDay / 60), minuteOfDay % 60), "h:mm AP")
+        return Qt.formatTime(new Date(2000, 0, 1, Math.floor(minuteOfDay / 60), minuteOfDay % 60), "h:mm ap")
     }
 
-    // Small caps heading above each group.
-    component SectionLabel: Label {
-        color: Theme.textMuted
-        font.pixelSize: Theme.fontXs
-        font.weight: Font.DemiBold
-        font.letterSpacing: 1.2
-    }
+    // ---- The parts a page is made of.
 
-    // A labelled row inside a group: round icon, title and detail, then a control.
-    component SettingRow: RowLayout {
-        id: row
-        property string icon: ""
+    // A page: groups under one another. One opened from a row has a title.
+    component SheetPage: ColumnLayout {
         property string title: ""
-        property string detail: ""
-        default property alias control: slot.data
-        spacing: 16
+        property string subtitle: ""
+        spacing: Theme.spacing
+    }
+
+    // Rows in one block, with a quiet line over it.
+    component Group: ColumnLayout {
+        id: group
+        property string label: ""
+        default property alias rows: rows.data
         Layout.fillWidth: true
-        // Taller when the detail wraps, as it does in a narrow column.
-        Layout.preferredHeight: Math.max(84, words.implicitHeight + 24)
+        spacing: Theme.mini ? 6 : 8
+        SectionLabel { visible: text.length > 0; Layout.fillWidth: true; text: group.label }
         Rectangle {
-            Layout.preferredWidth: 52
-            Layout.preferredHeight: 52
-            radius: 26
-            color: Theme.surface
-            Icon { anchors.centerIn: parent; name: row.icon; size: 24; color: Theme.text }
-        }
-        ColumnLayout {
-            id: words
             Layout.fillWidth: true
-            spacing: 2
-            Label { Layout.fillWidth: true; text: row.title; color: Theme.text; font.pixelSize: Theme.fontSm + 1; font.weight: Font.DemiBold; elide: Text.ElideRight }
-            Label {
-                Layout.fillWidth: true
-                visible: text.length > 0
-                text: row.detail
-                color: Theme.textMuted
-                font.pixelSize: Theme.fontXs
-                wrapMode: Text.WordWrap
-            }
-        }
-        Item {
-            id: slot
-            Layout.preferredWidth: childrenRect.width
-            Layout.preferredHeight: childrenRect.height
+            implicitHeight: rows.implicitHeight
+            radius: 24
+            color: Theme.surfaceAlt
+            Column { id: rows; width: parent.width }
         }
     }
 
-    // − value + for a setting that moves in steps.
-    component Stepper: RowLayout {
-        id: stepper
-        property string text: ""
-        property bool canDown: true
-        property bool canUp: true
-        signal down()
-        signal up()
-        spacing: 6
-        IconButton {
-            icon: "minus"
-            fill: Theme.surface
-            implicitWidth: 52
-            implicitHeight: 52
-            enabled: stepper.canDown
-            onClicked: stepper.down()
-        }
-        Label {
-            Layout.preferredWidth: Theme.compact ? 100 : 112
-            text: stepper.text
-            color: Theme.text
-            font.pixelSize: Theme.fontSm
-            font.weight: Font.DemiBold
-            horizontalAlignment: Text.AlignHCenter
-        }
-        IconButton {
-            icon: "plus"
-            fill: Theme.surface
-            implicitWidth: 52
-            implicitHeight: 52
-            enabled: stepper.canUp
-            onClicked: stepper.up()
-        }
-    }
-
-    // One fact in the About group.
-    component Fact: RowLayout {
-        id: fact
-        property string name: ""
-        property string value: ""
-        property color dot: "transparent"
-        Layout.fillWidth: true
-        Layout.preferredHeight: 46
-        spacing: 10
-        Label { text: fact.name; color: Theme.textMuted; font.pixelSize: Theme.fontSm - 1; Layout.preferredWidth: 130 }
-        Rectangle {
-            visible: fact.dot.a > 0
-            Layout.preferredWidth: 10
-            Layout.preferredHeight: 10
-            radius: 5
-            color: fact.dot
-        }
-        Label {
-            Layout.fillWidth: true
-            text: fact.value
-            color: Theme.text
-            font.pixelSize: Theme.fontSm - 1
-            font.weight: Font.Medium
-            elide: Text.ElideRight
-        }
-    }
-
-
-    // One tab's page: two columns on the wider panels (their widths in
-    // proportion to each one's `share`), one above the other on the small
-    // ones. Faded out but still laid out while another tab is chosen.
-    component TabPage: GridLayout {
-        property string tab: ""
-        readonly property bool shown: sheet.tab === tab
+    // One setting: its name, a line where it needs one, its value or a control.
+    // Lower than a list's row on a page: there are more of them to look down.
+    component SettingRow: ListRow {
+        id: setting
         width: parent ? parent.width : 0
-        columns: Theme.paned ? 2 : 1
-        columnSpacing: Theme.compact ? 24 : 32
-        rowSpacing: Theme.compact ? 20 : 26
-        opacity: shown ? 1 : 0
-        visible: opacity > 0
-        enabled: shown
-        Behavior on opacity { NumberAnimation { duration: Theme.quick } }
-    }
-    // A column of a page. Neither column stretches to the other's height: a
-    // layout in a layout fills by default, and a row would take the slack.
-    component TabColumn: ColumnLayout {
-        property int share: 1
-        Layout.fillWidth: true
-        Layout.fillHeight: false
-        Layout.preferredWidth: share
-        Layout.alignment: Qt.AlignTop
-        spacing: 12
+        height: detail.length > 0 || implicitHeight > Theme.rowHeight ? implicitHeight
+                : Math.max(Theme.touchTarget, Theme.rowHeight - 16)
+        detailLines: 3
+        valueColor: Theme.textMuted
+        last: !parent || y + height >= parent.height - 0.5
+        pressedColor: Theme.sunken
     }
 
-    // Chips that wrap onto another line where a column is narrow, rather than
-    // scroll: one chosen, in glass. Each is a touch target tall and takes taps
-    // across its own width only, so a tap in a gap picks neither neighbour.
-    component ChipFlow: Flow {
-        id: chipFlow
-        property var model: []
-        property string current: ""
-        signal picked(string id)
-        spacing: 6
-        Repeater {
-            model: chipFlow.model
-            delegate: Item {
-                id: chip
-                required property var modelData
-                // The Flow (a delegate's parent): an inline component's ids
-                // don't reach its delegates.
-                readonly property Item host: parent
-                readonly property bool chosen: host !== null && host.current === modelData.id
-                width: Math.max(Theme.touchTarget, chipName.implicitWidth + 28)
-                height: Theme.touchTarget
-                Lens {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width
-                    height: 48
-                    kind: chip.chosen ? "active" : "rest"
-                    shadow: 0
-                    Label {
-                        id: chipName
-                        anchors.centerIn: parent
-                        text: chip.modelData.label
-                        color: chip.chosen ? Glass.ink : Theme.text
-                        font.pixelSize: Theme.fontXs + 1
-                        font.weight: Font.DemiBold
-                    }
+    // A setting that is on or off. The whole row flips it.
+    component SwitchRow: SettingRow {
+        id: switchRow
+        property bool on: false
+        signal flipped(bool on)
+        onClicked: flipped(!on)
+        Toggle { checked: switchRow.on; onToggled: on => switchRow.flipped(on) }
+    }
+
+    // A status: read, not tapped.
+    component FactRow: SettingRow { enabled: false }
+
+    component Words: Label {
+        Layout.fillWidth: true
+        Layout.maximumWidth: Theme.readWidth
+        color: Theme.text
+        font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd - 2
+        lineHeight: 1.3
+        wrapMode: Text.WordWrap
+    }
+
+    // What the system said went wrong with something asked for on this page.
+    component Trouble: Words {
+        property var about    // matches the names whenFree() was given
+        visible: System.message.length > 0 && about.test(sheet.toldAbout) && !sheet.wentWell
+        text: System.message
+        color: Theme.danger
+    }
+
+    // A setting's choices, a check on the one in use. A tap applies it.
+    component PickPage: SheetPage {
+        id: pick
+        property var options: []
+        property var current
+        signal picked(var id)
+        Group {
+            Repeater {
+                model: pick.options
+                delegate: SettingRow {
+                    required property var modelData
+                    readonly property bool inUse: pick.current === modelData.id
+                    objectName: "choice-" + modelData.id
+                    title: modelData.label
+                    detail: modelData.detail || ""
+                    onClicked: pick.picked(modelData.id)
+                    Icon { visible: parent.parent !== null; opacity: inUse ? 1 : 0; name: "check"; size: Theme.mini ? 24 : 30; strokeWidth: 2.5; color: Theme.accent }
                 }
-                TapHandler { onTapped: chip.host.picked(chip.modelData.id) }
             }
         }
+    }
+
+    // A time of day, moved half an hour at a time.
+    component TimePage: SheetPage {
+        id: timePage
+        property int minutes: 0
+        signal moved(int minutes)
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: Theme.mini ? 112 : 176
+            radius: 24
+            color: Theme.surfaceAlt
+            RowLayout {
+                anchors.centerIn: parent
+                spacing: Theme.mini ? 20 : 40
+                IconButton {
+                    objectName: "earlier"
+                    implicitWidth: Theme.mini ? 64 : 80; implicitHeight: implicitWidth
+                    icon: "minus"; iconSize: 30; fill: Theme.surface
+                    onClicked: timePage.moved(timePage.minutes - 30)
+                }
+                Label {
+                    Layout.preferredWidth: widest.advanceWidth + 8
+                    horizontalAlignment: Text.AlignHCenter
+                    text: sheet.clockLabel(timePage.minutes)
+                    color: Theme.text
+                    font.pixelSize: Theme.fontXl
+                    font.weight: Font.DemiBold
+                    font.features: ({ "tnum": 1 })
+                    TextMetrics { id: widest; font.pixelSize: Theme.fontXl; font.weight: Font.DemiBold; text: "00:00 pm" }
+                }
+                IconButton {
+                    objectName: "later"
+                    implicitWidth: Theme.mini ? 64 : 80; implicitHeight: implicitWidth
+                    icon: "plus"; iconSize: 30; fill: Theme.surface
+                    onClicked: timePage.moved(timePage.minutes + 30)
+                }
+            }
+        }
+    }
+
+    // The second step before something that can't be taken back.
+    component ConfirmPage: SheetPage {
+        id: confirm
+        property string text: ""
+        property string action: ""    // "" where it can't be done: the words say why
+        signal confirmed()
+        Words { text: confirm.text }
+        RowLayout {
+            visible: confirm.action.length > 0
+            spacing: 16
+            PillButton { text: qsTr("Cancel"); fill: Theme.surfaceAlt; ink: Theme.text; onClicked: sheet.back() }
+            PillButton { objectName: "confirm"; text: confirm.action; fill: Theme.danger; ink: Theme.surface; onClicked: confirm.confirmed() }
+        }
+    }
+
+    // The code that opens the page on mcfly.bot where something is set up.
+    component CodePanel: QrPanel {
+        Layout.fillWidth: true
+        radius: 24
+        color: Theme.surfaceAlt
+        title: qsTr("Scan it with your phone")
+        domain: url.replace(/^https?:\/\//, "")
+        codeSize: Theme.mini ? 148 : Theme.tall ? 200 : 240
     }
 
     contentItem: ColumnLayout {
-        id: chrome
-        spacing: Theme.compact ? 16 : 20
+        spacing: Theme.mini ? 8 : Theme.compact ? 12 : 16
 
         RowLayout {
-            // On the smallest panel the keyboard leaves room for the field only.
-            visible: !(sheet.typing && Theme.mini)
             Layout.fillWidth: true
-            Column {
+            spacing: Theme.mini ? 12 : 20
+            IconButton { objectName: "settingsBack"; visible: sheet.page !== ""; icon: "left"; fill: Theme.surfaceAlt; onClicked: sheet.back() }
+            ColumnLayout {
                 Layout.fillWidth: true
+                spacing: 2
                 Label {
-                    text: qsTr("Settings")
+                    objectName: "settingsTitle"
+                    Layout.fillWidth: true
+                    text: sheet.page !== "" && sheet.currentPage ? sheet.currentPage.title : qsTr("Settings")
                     color: Theme.text
                     font.pixelSize: Theme.fontLg
                     font.weight: Font.DemiBold
+                    wrapMode: Text.Wrap
                 }
                 Label {
-                    text: qsTr("This display")
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    text: sheet.page !== "" && sheet.currentPage ? sheet.currentPage.subtitle : ""
                     color: Theme.textMuted
                     font.pixelSize: Theme.fontSm
+                    wrapMode: Text.WordWrap
                 }
-            }
-            IconButton {
-                visible: sheet.tab === "wifi"
-                icon: "refresh"
-                fill: Theme.surfaceAlt
-                enabled: !System.busy && System.canManageWifi
-                onClicked: System.scanWifi()
             }
             IconButton { icon: "close"; fill: Theme.surfaceAlt; onClicked: sheet.close() }
         }
 
-        // Out of the way while the keyboard is up, so the field has room.
         TabStrip {
             objectName: "settingsTabs"
-            visible: !sheet.typing
+            visible: sheet.page === "" && !sheet.typing
             Layout.fillWidth: true
             model: sheet.tabs
             current: sheet.tab
             onPicked: id => sheet.tab = id
         }
 
-        // Every tab's page stays laid out, faded out when not chosen: the
-        // sheet is as tall as the tallest (within the room there is), and
-        // keeps still when the tab changes. The chosen one sets the scroll.
+        // The tab's rows, and over them the page opened from one. The tab
+        // stays as it was under the page, so the way back finds its place.
         FocusFlickable {
             id: body
             objectName: "settingsBody"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            implicitHeight: sheet.tallest
+            Layout.topMargin: Theme.mini ? 0 : sheet.page === "" ? 4 : 8
             contentHeight: sheet.currentPage ? sheet.currentPage.implicitHeight : 0
 
             Item {
                 id: pages
                 width: body.width
                 height: body.contentHeight
+                NumberAnimation on opacity { id: settle; from: 0; to: 1; duration: Theme.smooth; running: false }
+                Loader {
+                    id: tabLoader
+                    width: parent.width
+                    visible: sheet.page === ""
+                    active: sheet.visible
+                    sourceComponent: ({ screen: screenTab, voice: voiceTab, wifi: wifiTab, account: accountTab,
+                                        system: systemTab, admin: adminTab })[sheet.tab]
+                }
+                Loader {
+                    id: pageLoader
+                    width: parent.width
+                    active: sheet.visible && sheet.page !== ""
+                    sourceComponent: ({ home: homePage, saver: saverPage, backdrop: backdropPage, weather: weatherPage,
+                                        wakeword: wakewordPage, voice: voicePage, answers: answersPage, join: joinPage,
+                                        agents: agentsPage, addAgent: addAgentPage, calendars: calendarsPage,
+                                        addCalendar: addCalendarPage, memory: memoryPage, addMemory: addMemoryPage,
+                                        repair: repairPage, off: offPage, bedtime: bedtimePage, wake: wakePage,
+                                        restart: restartPage, reboot: rebootPage })[sheet.page] || null
+                }
+            }
+        }
+    }
 
-                TabPage {
-                    id: screenPage
-                    tab: "screen"
+    // ---- Screen
+    Component {
+        id: screenTab
+        SheetPage {
+            Group {
+                label: qsTr("Display")
+                SettingRow { objectName: "row-home"; title: qsTr("Home screen"); value: sheet.nameOf(sheet.homes, Device.homeLayout); chevron: true; onClicked: sheet.openPage("home") }
+                SwitchRow { objectName: "row-dark"; title: qsTr("Dark mode"); on: Device.darkMode; onFlipped: on => Device.darkMode = on }
+                SwitchRow { title: qsTr("Animated tiles and glows"); on: Device.animatedTiles; onFlipped: on => Device.animatedTiles = on }
+            }
+            Group {
+                label: qsTr("When nobody is using it")
+                SettingRow { objectName: "row-saver"; title: qsTr("Screen saver"); value: sheet.nameOf(sheet.savers, Device.screensaver); chevron: true; onClicked: sheet.openPage("saver") }
+                SettingRow { objectName: "row-backdrop"; title: qsTr("Backdrop"); value: sheet.nameOf(sheet.backdrops, Device.backdrop); chevron: true; onClicked: sheet.openPage("backdrop") }
+                SettingRow { objectName: "row-weather"; title: qsTr("Weather over it"); value: sheet.nameOf(sheet.weathers, Device.weather); chevron: true; onClicked: sheet.openPage("weather") }
+            }
+        }
+    }
+    Component { id: homePage; PickPage { title: qsTr("Home screen"); options: sheet.homes; current: Device.homeLayout; onPicked: id => Device.homeLayout = id } }
+    Component { id: saverPage; PickPage { title: qsTr("Screen saver"); options: sheet.savers; current: Device.screensaver; onPicked: id => Device.screensaver = id } }
+    Component {
+        id: backdropPage
+        PickPage { title: qsTr("Backdrop"); subtitle: qsTr("Behind most screen savers and the assistant"); options: sheet.backdrops; current: Device.backdrop; onPicked: id => Device.backdrop = id }
+    }
+    Component {
+        id: weatherPage
+        PickPage {
+            title: qsTr("Weather")
+            subtitle: Device.weather === "season" ? qsTr("The season here now: %1").arg(sheet.nameOf(sheet.weathers, Device.weatherKind))
+                                                  : qsTr("Falls over the backdrop")
+            options: sheet.weathers; current: Device.weather; onPicked: id => Device.weather = id
+        }
+    }
 
-                    TabColumn {
-                        share: 3
-
-                        // Home's layout (Device.homeLayout, HomeLayouts.qml).
-                        SectionLabel { text: qsTr("HOME") }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: false
-                            Layout.bottomMargin: 12
-                            spacing: 12
-                            Repeater {
-                                model: [{ id: "today", icon: "home", title: qsTr("Today"), detail: qsTr("What's next, then the day") },
-                                        { id: "bento", icon: "grid", title: qsTr("Bento"), detail: qsTr("Tiles for briefs, markets, news") },
-                                        { id: "assistant", icon: "sparkle", title: qsTr("Assistant"), detail: qsTr("McFly sums up the day first") }]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property bool chosen: Device.homeLayout === modelData.id
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: Theme.small ? 92 : 104
-                                    radius: 24
-                                    color: chosen ? Theme.accentSoft : Theme.surfaceAlt
-                                    border.width: chosen ? 2 : 0
-                                    border.color: Theme.accent
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 16
-                                        spacing: 12
-                                        Rectangle {
-                                            Layout.preferredWidth: 44; Layout.preferredHeight: 44; radius: 22
-                                            color: chosen ? Theme.accent : Theme.surface
-                                            Icon { anchors.centerIn: parent; name: modelData.icon; size: 22; color: chosen ? Theme.accentInk : Theme.text }
-                                        }
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 2
-                                            Label { Layout.fillWidth: true; text: modelData.title; color: Theme.text; font.pixelSize: Theme.fontSm + 1; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: modelData.detail
-                                                color: Theme.textMuted
-                                                font.pixelSize: Theme.fontXs
-                                                wrapMode: Text.WordWrap
-                                                maximumLineCount: 2
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                    }
-                                    TapHandler { onTapped: Device.homeLayout = modelData.id }
-                                }
+    // ---- Voice
+    Component {
+        id: voiceTab
+        SheetPage {
+            Group {
+                label: qsTr("Wake word")
+                FactRow { visible: !Voice.available; title: qsTr("Listen for the wake word"); detail: qsTr("Needs the voice service, which isn't running") }
+                SwitchRow {
+                    visible: Voice.available
+                    title: qsTr("Listen for the wake word")
+                    detail: Voice.micName ? qsTr("Ask a quick question, hands-free") : qsTr("It can't hear you yet: there is no microphone")
+                    on: Voice.wakewordEnabled
+                    onFlipped: on => Voice.setWakewordEnabled(on)
+                }
+                SettingRow { objectName: "row-wakeword"; visible: Voice.available; title: qsTr("What to say"); value: Voice.wakewordLabel; chevron: true; onClicked: sheet.openPage("wakeword") }
+            }
+            Group {
+                label: qsTr("Answers")
+                SwitchRow { title: qsTr("Spoken replies"); detail: qsTr("Answer out loud when asked by voice"); on: Voice.speakReplies; onFlipped: on => Voice.speakReplies = on }
+                // Only with spoken replies: the mic opens once an answer has been read out.
+                SwitchRow { visible: Voice.speakReplies; title: qsTr("Follow-up questions"); detail: qsTr("Keep listening after an answer, no wake word needed"); on: Voice.followUp; onFlipped: on => Voice.followUp = on }
+                // When the service speaks with Kokoro, the voices McFly has everywhere.
+                SettingRow { visible: Voice.available && Voice.voiceId.length > 0; title: qsTr("McFly's voice"); value: sheet.nameOf(sheet.voices, Voice.voiceId) || Voice.voiceId; chevron: true; onClicked: sheet.openPage("voice") }
+                SettingRow { objectName: "row-answers"; title: qsTr("Answers from"); value: sheet.nameOf(sheet.answerers, AI.provider); chevron: true; onClicked: sheet.openPage("answers") }
+            }
+            Group {
+                visible: System.volumeAvailable
+                label: qsTr("Speakers")
+                SwitchRow {
+                    title: qsTr("Screen speakers")
+                    detail: System.muted ? qsTr("Off, which stops the hiss from the screen") : qsTr("The screen's own buttons change the volume too")
+                    on: !System.muted
+                    onFlipped: on => sheet.whenFree("speakers", () => System.setMuted(!on))
+                }
+                SettingRow {
+                    objectName: "row-volume"
+                    visible: !System.muted
+                    pressedColor: Theme.surfaceAlt // the block's own: the slider takes the touch
+                    title: qsTr("Volume")
+                    detail: qsTr("Lower it if you hear a hiss")
+                    value: Math.round(volume.value) + "%"
+                    Slider {
+                        id: volume
+                        from: 0
+                        to: 100
+                        stepSize: 1
+                        value: System.volume < 0 ? 0 : System.volume
+                        implicitWidth: Theme.mini ? 260 : Theme.tall ? 240 : 360
+                        implicitHeight: Theme.touchTarget
+                        onPressedChanged: {
+                            const to = Math.round(value)
+                            if (!pressed)
+                                sheet.whenFree("volume", () => System.setVolume(to))
+                        }
+                        background: Rectangle {
+                            x: volume.leftPadding
+                            y: volume.topPadding + volume.availableHeight / 2 - 5
+                            width: volume.availableWidth
+                            height: 10
+                            radius: 5
+                            color: Theme.divider
+                            Rectangle {
+                                width: volume.handle.x + volume.handle.width / 2
+                                height: parent.height
+                                radius: 5
+                                color: Theme.accent
                             }
                         }
-
-                        SectionLabel { text: qsTr("SCREEN SAVER") }
-                        GridLayout {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: false
-                            columns: 3
-                            columnSpacing: 12
-                            rowSpacing: 12
-                            Repeater {
-                                model: [{ id: "ambient", icon: "sparkle", title: qsTr("Ambient"), detail: qsTr("Clock, what's next, cards") },
-                                        { id: "headlines", icon: "news", title: qsTr("Headlines"), detail: qsTr("Stories, one at a time") },
-                                        { id: "clock", icon: "clock", title: qsTr("Clock"), detail: qsTr("Time, brief, markets") },
-                                        { id: "poster", icon: "photo", title: qsTr("Poster"), detail: qsTr("A huge clock, what's next") },
-                                        { id: "split", icon: "frame", title: qsTr("Split"), detail: qsTr("Clock beside one card") },
-                                        { id: "dayline", icon: "calendar", title: qsTr("Day line"), detail: qsTr("Today as a ribbon") },
-                                        { id: "bento", icon: "grid", title: qsTr("Bento"), detail: qsTr("Everything, in tiles") },
-                                        { id: "dial", icon: "globe", title: qsTr("Dial"), detail: qsTr("The next twelve hours") },
-                                        { id: "ticker", icon: "chart", title: qsTr("Ticker"), detail: qsTr("Clock over rolling markets") }]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property bool chosen: Device.screensaver === modelData.id
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1   // equal columns
-                                    // Fixed: two lines of detail fit beside the icon.
-                                    Layout.preferredHeight: Theme.small ? 92 : 104
-                                    radius: 24
-                                    color: chosen ? "transparent" : Theme.surfaceAlt
-                                    // Chosen: active glass (Lens), its disc the primary's.
-                                    Lens { anchors.fill: parent; visible: parent.chosen; kind: "active"; radius: 24 }
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 16
-                                        spacing: 12
-                                        Lens {
-                                            Layout.preferredWidth: 44; Layout.preferredHeight: 44
-                                            kind: chosen ? "primary" : "rest"
-                                            shadowY: chosen ? 3 : 2
-                                            shadowBlur: chosen ? 6 : 5
-                                            Icon { anchors.centerIn: parent; name: modelData.icon; size: 22; color: chosen ? "white" : Theme.text }
-                                        }
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 2
-                                            Label { Layout.fillWidth: true; text: modelData.title; color: Theme.text; font.pixelSize: Theme.fontSm + 1; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: modelData.detail
-                                                color: Theme.textMuted
-                                                font.pixelSize: Theme.fontXs
-                                                wrapMode: Text.WordWrap
-                                                maximumLineCount: 2
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                    }
-                                    TapHandler { onTapped: Device.screensaver = modelData.id }
-                                }
-                            }
-                        }
-
-                        SectionLabel { Layout.topMargin: 12; text: qsTr("DISPLAY") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: displayRows.implicitHeight
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: displayRows
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: 18
-                                anchors.rightMargin: 20
-                                spacing: 0
-                                SettingRow {
-                                    icon: "moon"
-                                    title: qsTr("Dark mode")
-                                    detail: qsTr("Warm dark background for the whole screen")
-                                    Toggle {
-                                        checked: Device.darkMode
-                                        onToggled: on => Device.darkMode = on
-                                    }
-                                }
-                                Rectangle { Layout.fillWidth: true; Layout.leftMargin: 68; height: 1; color: Theme.divider }
-                                SettingRow {
-                                    icon: "sparkle"
-                                    title: qsTr("Animated tiles")
-                                    detail: qsTr("Let the colors on Home and Setup drift slowly")
-                                    Toggle {
-                                        checked: Device.animatedTiles
-                                        onToggled: on => Device.animatedTiles = on
-                                    }
-                                }
-                            }
+                        handle: Rectangle {
+                            x: volume.leftPadding + volume.visualPosition * (volume.availableWidth - width)
+                            y: volume.topPadding + volume.availableHeight / 2 - height / 2
+                            width: 36
+                            height: 36
+                            radius: 18
+                            color: "white"
+                            border.color: Theme.divider
                         }
                     }
+                }
+            }
+            Trouble { about: /^(volume|speakers)$/ }
+            Group {
+                label: qsTr("Status")
+                FactRow { title: qsTr("Voice service"); value: Voice.available ? qsTr("Connected") : qsTr("Not running") }
+                FactRow {
+                    visible: Voice.available
+                    title: qsTr("Microphone")
+                    detail: Voice.micName ? "" : qsTr("Plug in a USB one. It is picked up within 10 seconds.")
+                    value: Voice.micName || qsTr("Not found")
+                    valueColor: Voice.micName ? Theme.textMuted : Theme.danger
+                }
+            }
+        }
+    }
+    Component { id: wakewordPage; PickPage { title: qsTr("What to say"); options: Voice.wakewords; current: Voice.wakewordModel; onPicked: id => Voice.setVoiceOptions("", 0, id) } }
+    Component {
+        id: voicePage
+        PickPage { title: qsTr("McFly's voice"); subtitle: qsTr("Your phone and the web use it too"); options: sheet.voices; current: Voice.voiceId; onPicked: id => Voice.setVoiceOptions(id, 0, "") }
+    }
+    Component { id: answersPage; PickPage { title: qsTr("Answers from"); options: sheet.answerers; current: AI.provider; onPicked: id => AI.provider = id } }
 
-                    TabColumn {
-                        share: 2
-
-                        // What Ambient and Clock draw behind the words.
-                        SectionLabel { text: qsTr("BACKDROP") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: backdropRows.implicitHeight
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: backdropRows
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: 18
-                                anchors.rightMargin: 18
-                                spacing: 0
-                                SettingRow {
-                                    icon: "sparkle"
-                                    title: qsTr("Backdrop")
-                                    detail: qsTr("Behind Ambient, Clock and the assistant: the drifting gradient, or a sky of its own")
-                                }
-                                ChipFlow {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: 68
-                                    Layout.bottomMargin: 8
-                                    model: [{ id: "mesh", label: qsTr("Mesh") }, { id: "arc", label: qsTr("Arc") },
-                                            { id: "ribbons", label: qsTr("Ribbons") }, { id: "dawn", label: qsTr("Dawn") },
-                                            { id: "silk", label: qsTr("Silk") }, { id: "pillars", label: qsTr("Pillars") }]
-                                    current: Device.backdrop
-                                    onPicked: id => Device.backdrop = id
-                                }
-                                // What falls over it: by the season where the
-                                // display is (DisplayController::weatherFor), or one all year.
-                                SettingRow {
-                                    readonly property var names: ({ snow: qsTr("Snow"), petals: qsTr("Petals"),
-                                                                    fireflies: qsTr("Fireflies"), leaves: qsTr("Leaves") })
-                                    icon: "sun"
-                                    title: qsTr("Weather")
-                                    detail: Device.weather === "season"
-                                            ? qsTr("Over Ambient and Clock, by the season here: %1 now").arg(names[Device.weatherKind] || "")
-                                            : qsTr("Over Ambient and Clock: by the season, or one all year")
-                                }
-                                ChipFlow {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: 68
-                                    Layout.bottomMargin: 8
-                                    model: [{ id: "off", label: qsTr("Off") }, { id: "season", label: qsTr("Season") },
-                                            { id: "snow", label: qsTr("Snow") }, { id: "petals", label: qsTr("Petals") },
-                                            { id: "fireflies", label: qsTr("Fireflies") }, { id: "leaves", label: qsTr("Leaves") }]
-                                    current: Device.weather
-                                    onPicked: id => Device.weather = id
-                                }
+    // ---- Wi-Fi
+    component NetworkRow: SettingRow {
+        property int strength: -1
+        value: strength >= 0 ? strength + "%" : ""
+        Icon { visible: strength >= 0; name: "wifi"; size: Theme.mini ? 20 : 24; color: Theme.textMuted }
+    }
+    Component {
+        id: wifiTab
+        SheetPage {
+            readonly property var others: System.networks.filter(n => !n.inUse)
+            Group {
+                FactRow { visible: !System.wifiAvailable; title: qsTr("Wi-Fi"); detail: qsTr("It is set on the Pi. Run the display install again, then open this tab.") }
+                SwitchRow {
+                    visible: System.wifiAvailable
+                    title: qsTr("Wi-Fi")
+                    detail: sheet.asked === "wifi on" ? qsTr("Turning on") : sheet.asked === "wifi off" ? qsTr("Turning off")
+                          : System.wifiEnabled ? "" : qsTr("Turn it on to look for networks")
+                    on: System.wifiEnabled
+                    onFlipped: on => sheet.whenFree(on ? "wifi on" : "wifi off", () => System.setWifiEnabled(on))
+                }
+                NetworkRow {
+                    enabled: false
+                    visible: System.wifiAvailable && System.wifiEnabled
+                    title: System.wifiSsid || qsTr("Not on a network")
+                    detail: System.wifiSsid ? qsTr("Connected") : ""
+                    strength: System.wifiSsid ? System.wifiSignal : -1
+                }
+                FactRow { title: qsTr("Address"); value: System.ipAddress || qsTr("None") }
+            }
+            Trouble { about: /^(wifi|join|scan)/ }
+            ColumnLayout {
+                visible: System.wifiAvailable && System.wifiEnabled
+                Layout.fillWidth: true
+                spacing: 0
+                RowLayout {
+                    Layout.fillWidth: true
+                    SectionLabel { Layout.fillWidth: true; text: System.busy ? qsTr("Looking for other networks") : qsTr("Other networks") }
+                    IconButton { icon: "refresh"; fill: Theme.surfaceAlt; onClicked: sheet.whenFree("scan", () => System.scanWifi()) }
+                }
+                Group {
+                    Layout.topMargin: 10
+                    visible: others.length > 0 || !System.busy
+                    FactRow { visible: others.length === 0; title: qsTr("No others found"); titleWeight: Font.Normal }
+                    Repeater {
+                        model: others
+                        delegate: NetworkRow {
+                            required property var modelData
+                            title: modelData.ssid
+                            detail: sheet.asked === "join " + modelData.ssid ? qsTr("Joining")
+                                  : !modelData.secure ? qsTr("Open") : modelData.saved ? qsTr("Saved") : qsTr("Needs a password")
+                            strength: modelData.signal
+                            onClicked: {
+                                if (modelData.secure && !modelData.saved)
+                                    sheet.joinSsid = modelData.ssid
+                                else
+                                    sheet.join(modelData.ssid, "", modelData.saved)
                             }
                         }
                     }
                 }
-
-                TabPage {
-                    id: voicePage
-                    tab: "voice"
-
-                    TabColumn {
-                        share: 3
-
-                        SectionLabel { text: qsTr("VOICE") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: voiceRows.implicitHeight
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: voiceRows
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: 18
-                                anchors.rightMargin: 20
-                                spacing: 0
-                                SettingRow {
-                                    icon: Voice.available ? "mic" : "mic-off"
-                                    title: qsTr("Wake word")
-                                    detail: !Voice.available ? qsTr("Needs the McFly voice service")
-                                          : !Voice.micName ? qsTr("No microphone found. Plug in a USB mic; it's picked up within 10 seconds.")
-                                          : Voice.wakewordLabel ? qsTr("Say “%1” to ask a quick question").arg(Voice.wakewordLabel)
-                                          : qsTr("Ask a quick question hands-free")
-                                    Toggle {
-                                        enabled: Voice.available
-                                        checked: Voice.available && Voice.wakewordEnabled
-                                        onToggled: on => Voice.setWakewordEnabled(on)
-                                    }
-                                }
-                                // Which one wakes it. The whole card's width, not under the
-                                // title like Backdrop's: five fit on a line that way at
-                                // 1280×800 and 1920×1080, and wrap rather than clip if not.
-                                // Not a ChipRow: at its padding, five are a few pixels too
-                                // wide for the card at 1920×1080, where it would scroll them.
-                                Flow {
-                                    visible: Voice.available
-                                    Layout.fillWidth: true
-                                    Layout.bottomMargin: 8
-                                    spacing: 6
-                                    Repeater {
-                                        model: Voice.wakewords
-                                        // A 48 px chip in a touch target's height, its own
-                                        // width: a TapHandler margin would reach across the
-                                        // gap, and a tap there would pick both neighbours.
-                                        delegate: Item {
-                                            id: wakeChip
-                                            required property var modelData
-                                            readonly property bool chosen: Voice.wakewordModel === modelData.id
-                                            width: wakeName.implicitWidth + 24
-                                            height: Theme.touchTarget
-                                            Lens {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                width: parent.width
-                                                height: 48
-                                                kind: wakeChip.chosen ? "active" : "rest"
-                                                shadow: 0
-                                                Label {
-                                                    id: wakeName
-                                                    anchors.centerIn: parent
-                                                    text: wakeChip.modelData.label
-                                                    color: wakeChip.chosen ? Glass.ink : Theme.text
-                                                    font.pixelSize: Theme.fontXs + 1
-                                                    font.weight: Font.DemiBold
-                                                }
-                                            }
-                                            TapHandler { onTapped: Voice.setVoiceOptions("", 0, wakeChip.modelData.id) }
-                                        }
-                                    }
-                                }
-                                Rectangle { Layout.fillWidth: true; Layout.leftMargin: 68; height: 1; color: Theme.divider }
-                                // Homestead's Kokoro voices, when the service speaks with Kokoro.
-                                SettingRow {
-                                    visible: Voice.available && Voice.voiceId.length > 0
-                                    icon: "speaker"
-                                    title: qsTr("Voice")
-                                    detail: qsTr("The voice McFly answers in, as in Homestead")
-                                    RowLayout {
-                                        spacing: 6
-                                        Repeater {
-                                            model: [{ id: "af_heart", name: qsTr("Heart") }, { id: "af_bella", name: qsTr("Bella") },
-                                                    { id: "am_michael", name: qsTr("Michael") }, { id: "am_fenrir", name: qsTr("Fenrir") }]
-                                            // A 44 px chip in a touch target's height and at least its width.
-                                            delegate: Item {
-                                                id: voiceChip
-                                                required property var modelData
-                                                readonly property bool chosen: Voice.voiceId === modelData.id
-                                                implicitWidth: Math.max(Theme.touchTarget, voiceName.implicitWidth + 28)
-                                                implicitHeight: Theme.touchTarget
-                                                Lens {
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    width: parent.width
-                                                    height: 44
-                                                    kind: voiceChip.chosen ? "active" : "rest"
-                                                    shadow: 0
-                                                    Label {
-                                                        id: voiceName
-                                                        anchors.centerIn: parent
-                                                        text: voiceChip.modelData.name
-                                                        color: voiceChip.chosen ? Glass.ink : Theme.text
-                                                        font.pixelSize: Theme.fontSm - 1
-                                                        font.weight: Font.DemiBold
-                                                    }
-                                                }
-                                                TapHandler { onTapped: Voice.setVoiceOptions(voiceChip.modelData.id, 0, "") }
-                                            }
-                                        }
-                                    }
-                                }
-                                Rectangle {
-                                    visible: Voice.available && Voice.voiceId.length > 0
-                                    Layout.fillWidth: true; Layout.leftMargin: 68; height: 1; color: Theme.divider
-                                }
-                                SettingRow {
-                                    icon: "speaker"
-                                    title: qsTr("Spoken replies")
-                                    detail: qsTr("Answer out loud when asked by voice")
-                                    Toggle {
-                                        checked: Voice.speakReplies
-                                        onToggled: on => Voice.speakReplies = on
-                                    }
-                                }
-                                Rectangle {
-                                    visible: Voice.speakReplies
-                                    Layout.fillWidth: true; Layout.leftMargin: 68; height: 1; color: Theme.divider
-                                }
-                                // Only with spoken replies: the mic opens once an answer has been read out.
-                                SettingRow {
-                                    visible: Voice.speakReplies
-                                    icon: "mic"
-                                    title: qsTr("Follow-up questions")
-                                    detail: qsTr("Keep listening after an answer, no wake word needed")
-                                    Toggle {
-                                        checked: Voice.followUp
-                                        onToggled: on => Voice.followUp = on
-                                    }
-                                }
-                            }
-                        }
-
-                        SectionLabel { visible: System.volumeAvailable; Layout.topMargin: 12; text: qsTr("SPEAKERS") }
-                        Rectangle {
-                            visible: System.volumeAvailable
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: speakerRows.implicitHeight
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: speakerRows
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: 18
-                                anchors.rightMargin: 20
-                                spacing: 0
-                                SettingRow {
-                                    icon: System.muted ? "speaker-off" : "speaker"
-                                    title: qsTr("Screen speakers")
-                                    detail: System.muted
-                                            ? qsTr("Off. This stops the hiss from the screen.")
-                                            : qsTr("Built into the screen. Its own buttons still change how loud it is.")
-                                    Toggle {
-                                        checked: !System.muted
-                                        onToggled: on => System.setMuted(!on)
-                                    }
-                                }
-                                Rectangle { Layout.fillWidth: true; Layout.leftMargin: 68; height: 1; color: Theme.divider }
-                                SettingRow {
-                                    enabled: !System.muted
-                                    icon: "speaker"
-                                    title: qsTr("Volume")
-                                    detail: System.muted ? qsTr("Turn the speakers on to change this.") : qsTr("Lower this if a hiss remains.")
-                                    RowLayout {
-                                        spacing: 8
-                                        enabled: !System.muted
-                                        Label {
-                                            text: Math.round(volume.value) + "%"
-                                            color: Theme.textMuted
-                                            font.pixelSize: Theme.fontXs
-                                            Layout.preferredWidth: 48
-                                        }
-                                        Slider {
-                                            id: volume
-                                            from: 0
-                                            to: 100
-                                            stepSize: 1
-                                            enabled: !System.muted
-                                            value: System.volume < 0 ? 0 : System.volume
-                                            implicitWidth: Theme.compact ? 160 : 200
-                                            implicitHeight: 44
-                                            onPressedChanged: if (!pressed) System.setVolume(Math.round(value))
-                                            background: Rectangle {
-                                                x: volume.leftPadding
-                                                y: volume.topPadding + volume.availableHeight / 2 - 3
-                                                implicitWidth: 160
-                                                width: volume.availableWidth
-                                                height: 6
-                                                radius: 3
-                                                color: Theme.divider
-                                                Rectangle {
-                                                    width: volume.visualPosition * parent.width
-                                                    height: parent.height
-                                                    radius: 3
-                                                    color: Theme.accent
-                                                }
-                                            }
-                                            handle: Rectangle {
-                                                x: volume.leftPadding + volume.visualPosition * (volume.availableWidth - width)
-                                                y: volume.topPadding + volume.availableHeight / 2 - height / 2
-                                                width: 28
-                                                height: 28
-                                                radius: 14
-                                                color: Theme.surface
-                                                border.color: Theme.divider
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    TabColumn {
-                        share: 2
-
-                        SectionLabel { text: qsTr("ASSISTANT") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: providerRows.implicitHeight
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: providerRows
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: 18
-                                anchors.rightMargin: 20
-                                spacing: 0
-                                SettingRow {
-                                    icon: "sparkle"
-                                    title: qsTr("Answers from")
-                                    detail: AI.provider === "" ? qsTr("Your account's choice (%1). Pick one to pin it for this screen.").arg(AI.effectiveProvider === "grok" ? "Grok" : "Claude")
-                                                               : qsTr("Pinned for this screen; your account's choice is %1.").arg(Store.assistantProvider === "grok" ? "Grok" : "Claude")
-                                }
-                                // Under the words, in the narrower column, as Backdrop's are.
-                                ChipFlow {
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: 68
-                                    Layout.bottomMargin: 8
-                                    model: [{ id: "claude", label: "Claude" }, { id: "grok", label: "Grok" }]
-                                    current: AI.effectiveProvider
-                                    onPicked: id => AI.provider = id
-                                }
-                            }
-                        }
-
-                        // Whether anything can hear or answer: shown even when it can't.
-                        SectionLabel { Layout.topMargin: 12; text: qsTr("STATUS") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: voiceFacts.implicitHeight + 20
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: voiceFacts
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                anchors.leftMargin: 20
-                                anchors.rightMargin: 20
-                                spacing: 0
-                                Fact {
-                                    name: qsTr("Voice service")
-                                    value: Voice.available ? qsTr("Connected") : qsTr("Not running")
-                                    dot: Voice.available ? Theme.success : Theme.textMuted
-                                }
-                                Fact {
-                                    name: qsTr("Microphone")
-                                    value: !Voice.available ? "—" : (Voice.micName || qsTr("Not found"))
-                                    dot: Voice.available ? (Voice.micName ? Theme.success : Theme.danger) : Theme.textMuted
-                                }
-                            }
-                        }
+            }
+        }
+    }
+    Component {
+        id: joinPage
+        SheetPage {
+            title: qsTr("Join %1").arg(sheet.joinSsid)
+            readonly property bool joining: sheet.asked === "join " + sheet.joinSsid
+            property bool blank: false
+            function submit() {
+                blank = wifiPassword.text.length === 0
+                if (!blank && !joining)
+                    sheet.join(sheet.joinSsid, wifiPassword.text, false)
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Theme.touchTarget
+                    radius: height / 2
+                    color: Theme.surfaceAlt
+                    border.color: wifiPassword.activeFocus ? Theme.accent : Theme.divider
+                    border.width: wifiPassword.activeFocus ? 2 : 1
+                    TextField {
+                        id: wifiPassword
+                        objectName: "wifiPassword"
+                        anchors.fill: parent
+                        anchors.leftMargin: 22
+                        anchors.rightMargin: 22
+                        placeholderText: qsTr("Password, 8 characters or more")
+                        font.pixelSize: Theme.fontSm
+                        color: Theme.text
+                        placeholderTextColor: Theme.textMuted
+                        background: null
+                        echoMode: TextInput.Password
+                        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                        onAccepted: submit()
+                        onTextEdited: blank = false
+                        Component.onCompleted: forceActiveFocus()
                     }
                 }
+                PillButton { objectName: "joinButton"; text: joining ? qsTr("Joining") : qsTr("Join"); onClicked: submit() }
+            }
+            Words {
+                visible: text.length > 0
+                text: blank ? qsTr("Type the password first.") : sheet.toldAbout === "join " + sheet.joinSsid ? System.message : ""
+                color: Theme.danger
+            }
+        }
+    }
 
-                TabPage {
-                    id: wifiPage
-                    tab: "wifi"
-
-                    TabColumn {
-                        share: 2
-
-                        SectionLabel { text: qsTr("WI-FI") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: radioRows.implicitHeight + (System.wifiAvailable ? 10 : 20)
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: radioRows
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.topMargin: System.wifiAvailable ? 0 : 10
-                                anchors.leftMargin: 18
-                                anchors.rightMargin: 20
-                                spacing: 0
-                                SettingRow {
-                                    visible: System.wifiAvailable
-                                    icon: "wifi"
-                                    title: qsTr("Wi-Fi")
-                                    detail: System.wifiEnabled ? qsTr("On") : qsTr("Off")
-                                    Toggle {
-                                        enabled: System.canManageWifi && !System.busy
-                                        checked: System.wifiEnabled
-                                        onToggled: function (on) { System.setWifiEnabled(on) }
-                                    }
-                                }
-                                Rectangle { visible: System.wifiAvailable; Layout.fillWidth: true; Layout.leftMargin: 68; height: 1; color: Theme.divider }
-                                Fact {
-                                    Layout.leftMargin: 2
-                                    name: qsTr("Network")
-                                    value: !System.wifiAvailable ? qsTr("No Wi-Fi controls here")
-                                         : !System.wifiEnabled ? qsTr("Off")
-                                         : System.wifiSsid ? System.wifiSsid + (System.wifiSignal >= 0 ? qsTr(" · %1%").arg(System.wifiSignal) : "")
-                                         : qsTr("Not joined")
-                                }
-                                Fact { Layout.leftMargin: 2; name: qsTr("Address"); value: System.ipAddress || "—" }
-                            }
+    // ---- Account
+    Component {
+        id: accountTab
+        SheetPage {
+            readonly property int agentCount: Store.agents.filter(a => a.active).length
+            Group {
+                label: qsTr("What McFly reads")
+                SettingRow { objectName: "row-agents"; title: qsTr("Agents"); value: agentCount > 0 ? agentCount : qsTr("None yet"); chevron: true; onClicked: sheet.openPage("agents") }
+                SettingRow {
+                    objectName: "row-calendars"
+                    title: qsTr("Calendars")
+                    detail: Store.calendarTrouble
+                    detailColor: Theme.danger
+                    value: Store.calendarSources.length > 0 ? Store.calendarSources.length : qsTr("None yet")
+                    chevron: true
+                    onClicked: sheet.openPage("calendars")
+                }
+                SettingRow { objectName: "row-memory"; title: qsTr("What McFly knows about you"); value: Store.memories.length === 0 ? qsTr("Nothing yet") : Store.memories.length === 1 ? qsTr("1 note") : qsTr("%1 notes").arg(Store.memories.length); chevron: true; onClicked: sheet.openPage("memory") }
+            }
+            Group {
+                visible: sheet.paired
+                label: qsTr("This display")
+                SettingRow { objectName: "row-repair"; title: qsTr("Re-pair this display"); detail: qsTr("For another account, or after a reset"); chevron: true; onClicked: sheet.openPage("repair") }
+            }
+        }
+    }
+    // Who feeds this screen, how recently, and what each may read. Adding or
+    // changing one happens on the web.
+    Component {
+        id: agentsPage
+        SheetPage {
+            readonly property var agents: Store.agents.filter(a => a.active)
+            title: qsTr("Agents")
+            subtitle: agents.length > 0 ? qsTr("The time is when each last sent something") : ""
+            Words {
+                visible: agents.length === 0
+                text: sheet.paired ? qsTr("No agents yet. They send the briefs, news and projects you see here.")
+                                   : qsTr("Once this display is paired, agents are added on mcfly.bot/agents.")
+            }
+            Group {
+                visible: sheet.paired && agents.length > 0
+                SettingRow { title: qsTr("Add or change an agent"); chevron: true; onClicked: sheet.openPage("addAgent") }
+            }
+            AgentCode { visible: sheet.paired && agents.length === 0 }
+            Group {
+                visible: agents.length > 0
+                Repeater {
+                    model: agents
+                    delegate: FactRow {
+                        required property var modelData
+                        title: modelData.name
+                        detail: (modelData.scopeLabels || []).map((s, i) => i > 0 ? s.charAt(0).toLowerCase() + s.slice(1) : s).join(", ")
+                        value: modelData.seenLabel
+                        leading: Rectangle {
+                            width: Theme.mini ? 36 : 44; height: width; radius: width / 2
+                            color: modelData.color
+                            Label { anchors.centerIn: parent; text: modelData.initial; color: "white"; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
                         }
-
-                        Label {
-                            visible: System.message.length > 0
-                            Layout.fillWidth: true
-                            text: System.message
-                            color: Theme.text
-                            font.pixelSize: Theme.fontSm
-                            wrapMode: Text.WordWrap
-                        }
-
-                        Label {
-                            visible: !System.wifiAvailable
-                            Layout.fillWidth: true
-                            text: qsTr("Wi-Fi controls are on the Pi. Run the display install again, then open this tab.")
-                            color: Theme.textMuted
-                            font.pixelSize: Theme.fontSm
-                            wrapMode: Text.WordWrap
-                        }
-                    }
-
-                    TabColumn {
-                        share: 3
-
-                        SectionLabel {
-                            visible: System.wifiAvailable
-                            text: System.busy ? qsTr("NETWORKS · LOOKING…") : qsTr("NETWORKS")
-                        }
-
-                        Rectangle {
-                            visible: sheet.joinSsid.length > 0
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: joinBox.implicitHeight + 28
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: joinBox
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 16
-                                spacing: 12
-                                Label {
-                                    text: qsTr("Join %1").arg(sheet.joinSsid)
-                                    color: Theme.text
-                                    font.pixelSize: Theme.fontSm
-                                    font.weight: Font.DemiBold
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 64
-                                    radius: 32
-                                    color: Theme.surface
-                                    border.color: wifiPassword.activeFocus ? Theme.accent : Theme.divider
-                                    border.width: wifiPassword.activeFocus ? 2 : 1
-                                    TextField {
-                                        id: wifiPassword
-                                        objectName: "wifiPassword"
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 22
-                                        anchors.rightMargin: 22
-                                        placeholderText: qsTr("Password, usually 8 or more characters")
-                                        font.pixelSize: Theme.fontSm
-                                        color: Theme.text
-                                        placeholderTextColor: Theme.textMuted
-                                        background: null
-                                        echoMode: TextInput.Password
-                                        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                                        onAccepted: System.connectWifi(sheet.joinSsid, text, false)
-                                    }
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 10
-                                    PillButton {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Cancel")
-                                        fill: Theme.surface
-                                        ink: Theme.text
-                                        onClicked: sheet.joinSsid = ""
-                                    }
-                                    PillButton {
-                                        Layout.fillWidth: true
-                                        text: System.busy ? qsTr("Joining…") : qsTr("Join")
-                                        enabled: !System.busy && wifiPassword.text.length > 0
-                                        onClicked: System.connectWifi(sheet.joinSsid, wifiPassword.text, false)
-                                    }
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            visible: System.wifiAvailable
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Math.max(72, netCol.implicitHeight)
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: netCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                spacing: 0
-                                Repeater {
-                                    model: System.networks
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 76
-                                        color: modelData.inUse ? Theme.accentSoft : "transparent"
-                                        radius: 18
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 18
-                                            anchors.rightMargin: 18
-                                            spacing: 14
-                                            Icon { name: "wifi"; size: 22; color: Theme.text }
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 2
-                                                Label {
-                                                    text: modelData.ssid
-                                                    color: Theme.text
-                                                    font.pixelSize: Theme.fontSm
-                                                    font.weight: Font.DemiBold
-                                                    elide: Text.ElideRight
-                                                    Layout.fillWidth: true
-                                                }
-                                                Label {
-                                                    text: modelData.signal + "%"
-                                                          + (modelData.secure ? (modelData.saved ? qsTr(" · Saved") : qsTr(" · Password")) : qsTr(" · Open"))
-                                                          + (modelData.inUse ? qsTr(" · Connected") : "")
-                                                    color: Theme.textMuted
-                                                    font.pixelSize: Theme.fontXs
-                                                }
-                                            }
-                                        }
-                                        TapHandler {
-                                            enabled: !modelData.inUse && !System.busy
-                                            onTapped: {
-                                                if (modelData.secure && !modelData.saved) {
-                                                    sheet.joinSsid = modelData.ssid
-                                                    wifiPassword.text = ""
-                                                    wifiPassword.forceActiveFocus()
-                                                } else {
-                                                    sheet.joinSsid = ""
-                                                    System.connectWifi(modelData.ssid, "", modelData.saved)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                Label {
-                                    visible: System.networks.length === 0 && !System.busy
-                                    Layout.fillWidth: true
-                                    Layout.margins: 18
-                                    text: System.wifiEnabled ? qsTr("No networks found. Try refresh.") : qsTr("Turn Wi-Fi on to look for networks.")
-                                    color: Theme.textMuted
-                                    font.pixelSize: Theme.fontSm
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-                        }
+                        // Green: something came in the last few hours.
+                        Rectangle { width: 12; height: 12; radius: 6; color: modelData.seenRecently ? Theme.success : Theme.divider }
                     }
                 }
+            }
+        }
+    }
+    component AgentCode: CodePanel { url: "https://mcfly.bot/agents"; caption: qsTr("Pick what the agent is for, and it gives you the prompt to paste.") }
+    Component { id: addAgentPage; SheetPage { title: qsTr("Add or change an agent"); AgentCode {} } }
 
-                TabPage {
-                    id: accountPage
-                    tab: "account"
-
-                    TabColumn {
-                        share: 3
-
-                        // Agents: who feeds this screen, how recently, and what
-                        // each may read. Adding or changing one happens on the web.
-                        SectionLabel { text: qsTr("AGENTS") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: agentRows.implicitHeight + 20
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: agentRows
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                anchors.leftMargin: 20
-                                anchors.rightMargin: 20
-                                spacing: 0
-                                Label {
-                                    visible: Store.agents.length === 0
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 8
-                                    Layout.bottomMargin: 8
-                                    text: sheet.paired ? qsTr("No agents yet. Scan the code below to add one.")
-                                                   : qsTr("Once this display is paired, agents are added on mcfly.bot/agents.")
-                                    wrapMode: Text.WordWrap
-                                    color: Theme.textMuted
-                                    font.pixelSize: Theme.fontSm - 1
-                                }
-                                Repeater {
-                                    model: Store.agents.filter(a => a.active)
-                                    delegate: RowLayout {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 56
-                                        spacing: 12
-                                        Rectangle {
-                                            Layout.preferredWidth: 32; Layout.preferredHeight: 32; radius: 16
-                                            color: modelData.color
-                                            Label { anchors.centerIn: parent; text: modelData.initial; color: "white"; font.pixelSize: Theme.fontXs; font.weight: Font.Bold }
-                                        }
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 0
-                                            Label { Layout.fillWidth: true; text: modelData.name; color: Theme.text; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: [qsTr("Last push %1").arg(modelData.seenLabel)].concat(modelData.scopeLabels || []).join(" · ")
-                                                color: Theme.textMuted
-                                                font.pixelSize: Theme.fontXs
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                        Rectangle {
-                                            Layout.preferredWidth: 10; Layout.preferredHeight: 10; radius: 5
-                                            color: modelData.seenRecently ? Theme.success : Theme.textMuted
-                                            opacity: modelData.seenRecently ? 1 : 0.5
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        QrPanel {
-                            Layout.fillWidth: true
-                            visible: sheet.paired
-                            url: "https://mcfly.bot/agents"
-                            title: qsTr("Add or change agents")
-                            caption: qsTr("Scan to open Agents on your phone: pick what it's for and it gives you the prompt to paste.")
-                            domain: "mcfly.bot/agents"
-                            codeSize: Theme.small ? 96 : 120
-                        }
-                    }
-
-                    TabColumn {
-                        share: 2
-
-                        // Calendars: the subscriptions McFly reads every 15 minutes.
-                        SectionLabel { text: qsTr("CALENDARS") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: calendarRows.implicitHeight + 20
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: calendarRows
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                anchors.leftMargin: 20
-                                anchors.rightMargin: 20
-                                spacing: 0
-                                Label {
-                                    visible: Store.calendarSources.length === 0
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 8
-                                    Layout.bottomMargin: 8
-                                    text: qsTr("No calendars yet. Subscribe to Google, iCloud or Outlook on mcfly.bot/calendars.")
-                                    color: Theme.textMuted
-                                    font.pixelSize: Theme.fontSm - 1
-                                    wrapMode: Text.WordWrap
-                                }
-                                Repeater {
-                                    model: Store.calendarSources
-                                    delegate: RowLayout {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 52
-                                        spacing: 12
-                                        Rectangle { Layout.preferredWidth: 12; Layout.preferredHeight: 12; radius: 6; color: modelData.color }
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 0
-                                            Label { Layout.fillWidth: true; text: modelData.name; color: Theme.text; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: !modelData.enabled ? qsTr("Paused")
-                                                    : modelData.error ? modelData.error
-                                                    : qsTr("%1 events · synced %2").arg(modelData.eventCount).arg(modelData.syncedLabel)
-                                                color: modelData.error && modelData.enabled ? Theme.danger : Theme.textMuted
-                                                font.pixelSize: Theme.fontXs
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        QrPanel {
-                            Layout.fillWidth: true
-                            visible: sheet.paired
-                            url: "https://mcfly.bot/calendars"
-                            title: qsTr("Add a calendar")
-                            caption: qsTr("Scan to paste your calendar's iCal link on your phone. The link stays on the server.")
-                            domain: "mcfly.bot/calendars"
-                            codeSize: Theme.small ? 96 : 120
-                        }
-
-                        // Memory: what McFly knows about you. The assistant and
-                        // agents you allow read these notes.
-                        SectionLabel { Layout.topMargin: 12; text: qsTr("MEMORY") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: memoryRows.implicitHeight + 24
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: memoryRows
-                                anchors.fill: parent
-                                anchors.margins: 12
-                                anchors.leftMargin: 20
-                                anchors.rightMargin: 20
-                                spacing: 8
-                                Label {
-                                    visible: Store.memories.length === 0
-                                    Layout.fillWidth: true
-                                    text: qsTr("Nothing yet. Add notes on mcfly.bot/memory: where you live, what you follow, how you like briefs.")
-                                    color: Theme.textMuted
-                                    font.pixelSize: Theme.fontSm - 1
-                                    wrapMode: Text.WordWrap
-                                }
-                                Repeater {
-                                    model: Store.memories.slice(0, 6)
-                                    delegate: RowLayout {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        spacing: 10
-                                        Icon { Layout.alignment: Qt.AlignTop; Layout.topMargin: 3; name: modelData.pinned ? "star" : "brief"; size: 16; color: modelData.pinned ? Theme.accent : Theme.textMuted }
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: modelData.text
-                                            color: Theme.text
-                                            font.pixelSize: Theme.fontSm - 1
-                                            wrapMode: Text.WordWrap
-                                            maximumLineCount: 2
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                }
-                                Label {
-                                    visible: Store.memories.length > 6
-                                    text: qsTr("%1 more on mcfly.bot/memory").arg(Store.memories.length - 6)
-                                    color: Theme.textMuted
-                                    font.pixelSize: Theme.fontXs
-                                }
-                            }
-                        }
-                        QrPanel {
-                            Layout.fillWidth: true
-                            visible: sheet.paired && Store.memories.length === 0
-                            url: "https://mcfly.bot/memory"
-                            title: qsTr("Tell McFly about you")
-                            caption: qsTr("Scan to add notes on your phone. The assistant reads them, and agents you allow.")
-                            domain: "mcfly.bot/memory"
-                            codeSize: Theme.small ? 96 : 120
-                        }
-
-                        SectionLabel { visible: sheet.paired; Layout.topMargin: 12; text: qsTr("PAIRING") }
-                        Rectangle {
-                            visible: sheet.paired
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: repair.implicitHeight + 36
-                            radius: 24
-                            color: sheet.confirmingRepair ? Qt.rgba(0.94, 0.5, 0.35, 0.14) : Theme.surfaceAlt
-                            Behavior on color { ColorAnimation { duration: Theme.quick } }
-
-                            ColumnLayout {
-                                id: repair
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.leftMargin: 20
-                                anchors.rightMargin: 20
-                                spacing: 14
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: sheet.confirmingRepair
-                                          ? qsTr("Re-pair this display? It forgets your account and shows a new code to enter from your phone or mcfly.bot.")
-                                          : Store.mode === "demo" ? qsTr("Pairing isn't available in demo mode.")
-                                          : qsTr("Connect this screen to another account, or pair it again after a reset.")
-                                    color: sheet.confirmingRepair ? Theme.text : Theme.textMuted
-                                    font.pixelSize: Theme.fontXs + 1
-                                    wrapMode: Text.WordWrap
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 10
-                                    PillButton {
-                                        visible: !sheet.confirmingRepair
-                                        Layout.fillWidth: true
-                                        text: qsTr("Re-pair this display")
-                                        fill: Theme.surface
-                                        ink: Theme.text
-                                        enabled: Store.mode === "live"
-                                        onClicked: sheet.confirmingRepair = true
-                                    }
-                                    PillButton {
-                                        visible: sheet.confirmingRepair
-                                        Layout.fillWidth: true
-                                        text: qsTr("Cancel")
-                                        fill: Theme.surface
-                                        ink: Theme.text
-                                        onClicked: sheet.confirmingRepair = false
-                                    }
-                                    PillButton {
-                                        visible: sheet.confirmingRepair
-                                        Layout.fillWidth: true
-                                        text: qsTr("Re-pair")
-                                        fill: "#E2604A"
-                                        ink: "white"
-                                        onClicked: { sheet.close(); Store.unpair() }
-                                    }
-                                }
-                            }
-                        }
+    // The subscriptions McFly reads every 15 minutes.
+    Component {
+        id: calendarsPage
+        SheetPage {
+            title: qsTr("Calendars")
+            subtitle: Store.calendarSources.length > 0 ? qsTr("The time is when each was last read") : ""
+            Words { visible: Store.calendarSources.length === 0; text: qsTr("No calendars yet. Add Google, iCloud or Outlook on mcfly.bot/calendars.") }
+            Group {
+                visible: sheet.paired && Store.calendarSources.length > 0
+                SettingRow { title: qsTr("Add a calendar"); chevron: true; onClicked: sheet.openPage("addCalendar") }
+            }
+            CalendarCode { visible: sheet.paired && Store.calendarSources.length === 0 }
+            Group {
+                visible: Store.calendarSources.length > 0
+                Repeater {
+                    model: Store.calendarSources
+                    delegate: FactRow {
+                        required property var modelData
+                        readonly property bool broken: modelData.enabled && !!modelData.error
+                        title: modelData.name
+                        detail: !modelData.enabled ? qsTr("Paused") : broken ? qsTr("Didn't sync: %1").arg(modelData.error)
+                              : modelData.eventCount === 1 ? qsTr("1 event") : qsTr("%1 events").arg(modelData.eventCount)
+                        detailLines: 99
+                        detailColor: broken ? Theme.danger : Theme.textMuted
+                        value: modelData.syncedLabel
+                        leading: Rectangle { width: 16; height: 16; radius: 8; color: modelData.color }
                     }
                 }
+            }
+        }
+    }
+    component CalendarCode: CodePanel { url: "https://mcfly.bot/calendars"; caption: qsTr("Paste your calendar's iCal link on your phone. The link stays on the server.") }
+    Component { id: addCalendarPage; SheetPage { title: qsTr("Add a calendar"); CalendarCode {} } }
 
-                TabPage {
-                    id: systemPage
-                    tab: "system"
-
-                    TabColumn {
-                        share: 3
-
-                        SectionLabel { text: qsTr("SLEEP") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: sleepRows.implicitHeight
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: sleepRows
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: 18
-                                anchors.rightMargin: 20
-                                spacing: 0
-                                SettingRow {
-                                    icon: "clock"
-                                    title: qsTr("Turn screen off")
-                                    detail: Device.offAfterSec > 0
-                                            ? qsTr("After %1 without a touch. A tap turns it back on.").arg(sheet.durationLabel(Device.offAfterSec))
-                                            : qsTr("Never. The screen saver stays on.")
-                                    Stepper {
-                                        text: sheet.durationLabel(Device.offAfterSec)
-                                        canDown: sheet.offStep(-1) !== undefined
-                                        canUp: sheet.offStep(1) !== undefined
-                                        onDown: Device.offAfterSec = sheet.offStep(-1)
-                                        onUp: Device.offAfterSec = sheet.offStep(1)
-                                    }
-                                }
-                                Rectangle { Layout.fillWidth: true; Layout.leftMargin: 68; height: 1; color: Theme.divider }
-                                SettingRow {
-                                    icon: "bed"
-                                    title: qsTr("Off overnight")
-                                    detail: qsTr("%1 to %2. Off once nobody is using it; a tap still wakes it.")
-                                            .arg(sheet.clockLabel(Device.bedtime)).arg(sheet.clockLabel(Device.wakeTime))
-                                    Toggle {
-                                        checked: Device.offAtNight
-                                        onToggled: on => Device.offAtNight = on
-                                    }
-                                }
-                                Rectangle { visible: Device.offAtNight; Layout.fillWidth: true; Layout.leftMargin: 68; height: 1; color: Theme.divider }
-                                SettingRow {
-                                    visible: Device.offAtNight
-                                    icon: "moon"
-                                    title: qsTr("Bedtime")
-                                    detail: qsTr("The screen saver turns off")
-                                    Stepper {
-                                        text: sheet.clockLabel(Device.bedtime)
-                                        onDown: Device.bedtime = Device.bedtime - 30
-                                        onUp: Device.bedtime = Device.bedtime + 30
-                                    }
-                                }
-                                Rectangle { visible: Device.offAtNight; Layout.fillWidth: true; Layout.leftMargin: 68; height: 1; color: Theme.divider }
-                                SettingRow {
-                                    visible: Device.offAtNight
-                                    icon: "sun"
-                                    title: qsTr("Wake up")
-                                    detail: qsTr("The screen saver comes back on")
-                                    Stepper {
-                                        text: sheet.clockLabel(Device.wakeTime)
-                                        onDown: Device.wakeTime = Device.wakeTime - 30
-                                        onUp: Device.wakeTime = Device.wakeTime + 30
-                                    }
-                                }
-                                Rectangle { Layout.fillWidth: true; Layout.leftMargin: 68; height: 1; color: Theme.divider }
-                                SettingRow {
-                                    icon: "power"
-                                    title: qsTr("Turn off now")
-                                    detail: qsTr("Until someone taps the screen")
-                                    PillButton {
-                                        text: qsTr("Turn off")
-                                        fill: Theme.surface
-                                        ink: Theme.text
-                                        onClicked: {
-                                            sheet.close()
-                                            Device.turnOffNow()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        SectionLabel { Layout.topMargin: 12; text: qsTr("POWER") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: power.implicitHeight + 36
-                            radius: 24
-                            color: sheet.confirmingPower === "" ? Theme.surfaceAlt : Qt.rgba(0.94, 0.5, 0.35, 0.14)
-                            Behavior on color { ColorAnimation { duration: Theme.quick } }
-                            ColumnLayout {
-                                id: power
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.leftMargin: 20
-                                anchors.rightMargin: 20
-                                spacing: 14
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: sheet.confirmingPower === "reboot"
-                                          ? qsTr("Reboot the Pi? The screen stays dark for about a minute.")
-                                          : sheet.confirmingPower === "restart"
-                                          ? qsTr("Restart McFly? The screen goes blank for a few seconds.")
-                                          : qsTr("Restart the app, or reboot the Pi, without unplugging it.")
-                                    color: sheet.confirmingPower === "" ? Theme.textMuted : Theme.text
-                                    font.pixelSize: Theme.fontXs + 1
-                                    wrapMode: Text.WordWrap
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 10
-                                    PillButton {
-                                        visible: sheet.confirmingPower === ""
-                                        Layout.fillWidth: true
-                                        text: qsTr("Restart")
-                                        fill: Theme.surface
-                                        ink: Theme.text
-                                        onClicked: sheet.confirmingPower = "restart"
-                                    }
-                                    PillButton {
-                                        visible: sheet.confirmingPower === ""
-                                        Layout.fillWidth: true
-                                        text: qsTr("Reboot")
-                                        fill: Theme.surface
-                                        ink: Theme.text
-                                        enabled: System.canReboot
-                                        onClicked: sheet.confirmingPower = "reboot"
-                                    }
-                                    PillButton {
-                                        visible: sheet.confirmingPower !== ""
-                                        Layout.fillWidth: true
-                                        text: qsTr("Cancel")
-                                        fill: Theme.surface
-                                        ink: Theme.text
-                                        onClicked: sheet.confirmingPower = ""
-                                    }
-                                    PillButton {
-                                        visible: sheet.confirmingPower !== ""
-                                        Layout.fillWidth: true
-                                        text: sheet.confirmingPower === "reboot" ? qsTr("Reboot") : qsTr("Restart")
-                                        fill: "#E2604A"
-                                        ink: "white"
-                                        onClicked: {
-                                            var which = sheet.confirmingPower
-                                            sheet.close()
-                                            if (which === "reboot")
-                                                System.reboot()
-                                            else
-                                                System.restartApp()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    TabColumn {
-                        share: 2
-
-                        SectionLabel { text: qsTr("ABOUT") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: facts.implicitHeight + 20
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: facts
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                anchors.leftMargin: 20
-                                anchors.rightMargin: 20
-                                spacing: 0
-                                Fact { name: qsTr("Mode"); value: sheet.modeLabel }
-                                Fact { visible: sheet.paired; name: qsTr("Display"); value: Store.displayName || "—" }
-                                Fact { visible: sheet.paired; name: qsTr("Feeds"); value: Store.lastSyncLabel }
-                                Fact { name: qsTr("Version"); value: "McFly " + Qt.application.version }
-                            }
-                        }
+    // The notes the assistant, and the agents allowed to, read.
+    Component {
+        id: memoryPage
+        SheetPage {
+            title: qsTr("What McFly knows about you")
+            subtitle: Store.memories.length > 0 ? qsTr("The assistant reads these, and agents you allow") : ""
+            Words { visible: Store.memories.length === 0; text: qsTr("Nothing yet. Add where you live, what you follow and how you like your briefs.") }
+            Group {
+                visible: sheet.paired && Store.memories.length > 0
+                SettingRow { title: qsTr("Add a note"); chevron: true; onClicked: sheet.openPage("addMemory") }
+            }
+            MemoryCode { visible: sheet.paired && Store.memories.length === 0 }
+            Group {
+                visible: Store.memories.length > 0
+                Repeater {
+                    model: Store.memories
+                    delegate: FactRow {
+                        required property var modelData
+                        title: modelData.text
+                        titleWeight: Font.Normal
+                        Icon { visible: modelData.pinned; name: "star"; size: 24; color: Theme.accent }
                     }
                 }
+            }
+        }
+    }
+    component MemoryCode: CodePanel { url: "https://mcfly.bot/memory"; caption: qsTr("Write notes on your phone. The assistant reads them, and agents you allow.") }
+    Component { id: addMemoryPage; SheetPage { title: qsTr("Add a note"); MemoryCode {} } }
+    Component {
+        id: repairPage
+        ConfirmPage {
+            title: qsTr("Re-pair this display")
+            text: Store.mode === "live" ? qsTr("It forgets your account and shows a new code to enter from your phone or mcfly.bot.")
+                                        : qsTr("This is the demo, with sample data. There is no account to pair again.")
+            action: Store.mode === "live" ? qsTr("Re-pair") : ""
+            onConfirmed: { sheet.close(); Store.unpair() }
+        }
+    }
 
-                TabPage {
-                    id: adminPage
-                    tab: "admin"
-                    columns: 1
-
-                    TabColumn {
-                        share: 1
-
-                        SectionLabel { text: qsTr("PERFORMANCE") }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: perfRow.implicitHeight
-                            radius: 24
-                            color: Theme.surfaceAlt
-                            ColumnLayout {
-                                id: perfRow
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: 18
-                                anchors.rightMargin: 20
-                                SettingRow {
-                                    icon: "chart"
-                                    title: qsTr("Performance overlay")
-                                    detail: Perf.forced
-                                            ? qsTr("Frames, GPU, CPU and temperature in the top right corner. On at every start: MCFLY_PERF_HUD is set in display.env.")
-                                            : qsTr("Frames, GPU, CPU and temperature in the top right corner, once a second.")
-                                    Toggle {
-                                        checked: Perf.enabled
-                                        onToggled: function (on) { Perf.enabled = on }
-                                    }
-                                }
-                                SettingRow {
-                                    icon: "refresh"
-                                    title: qsTr("Draw every frame")
-                                    detail: qsTr("For measuring: the overlay's fps is then what this screen can keep up. 60 is the panel's most; under 30 is too slow. It heats the Pi, and turns off with the overlay.")
-                                    Toggle {
-                                        enabled: Perf.enabled
-                                        checked: Perf.stress
-                                        onToggled: function (on) { Perf.stress = on }
-                                    }
-                                }
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 4
-                            text: qsTr("From a computer, display/scripts/pi-perf.sh shows the same and the rest of the Pi (docs/PI_SETUP.md).")
-                            color: Theme.textMuted
-                            font.pixelSize: Theme.fontXs
-                            wrapMode: Text.WordWrap
-                        }
-                    }
+    // ---- System
+    Component {
+        id: systemTab
+        SheetPage {
+            Group {
+                label: qsTr("Sleep")
+                SettingRow { objectName: "row-off"; title: qsTr("Turn screen off after"); value: sheet.durationLabel(Device.offAfterSec); chevron: true; onClicked: sheet.openPage("off") }
+                SwitchRow {
+                    objectName: "row-night"
+                    title: qsTr("Off overnight")
+                    detail: Device.offAtNight ? qsTr("Once nobody is using it. A tap still wakes it.")
+                                              : qsTr("From %1 to %2").arg(sheet.clockLabel(Device.bedtime)).arg(sheet.clockLabel(Device.wakeTime))
+                    on: Device.offAtNight
+                    onFlipped: on => Device.offAtNight = on
                 }
+                SettingRow { objectName: "row-bedtime"; visible: Device.offAtNight; title: qsTr("Bedtime"); value: sheet.clockLabel(Device.bedtime); chevron: true; onClicked: sheet.openPage("bedtime") }
+                SettingRow { objectName: "row-wake"; visible: Device.offAtNight; title: qsTr("Wake up"); value: sheet.clockLabel(Device.wakeTime); chevron: true; onClicked: sheet.openPage("wake") }
+                SettingRow {
+                    title: qsTr("Turn the screen off now")
+                    detail: qsTr("Until someone taps it")
+                    onClicked: { sheet.close(); Device.turnOffNow() }
+                    PillButton { text: qsTr("Turn off"); fill: Theme.surface; ink: Theme.text; onClicked: { sheet.close(); Device.turnOffNow() } }
+                }
+            }
+            Group {
+                label: qsTr("Power")
+                SettingRow { objectName: "row-restart"; title: qsTr("Restart McFly"); chevron: true; onClicked: sheet.openPage("restart") }
+                SettingRow { visible: System.canReboot; title: qsTr("Reboot the Pi"); chevron: true; onClicked: sheet.openPage("reboot") }
+            }
+            Trouble { about: /^reboot$/ }
+            Group {
+                label: qsTr("About")
+                FactRow { visible: sheet.paired; title: qsTr("This display"); value: Store.displayName || qsTr("No name") }
+                FactRow {
+                    title: qsTr("Mode")
+                    value: Store.mode === "demo" ? qsTr("Demo") : Store.mode === "pairing" ? qsTr("Waiting to be paired")
+                         : Store.online ? qsTr("Live, online") : qsTr("Live, offline")
+                }
+                FactRow { visible: sheet.paired; title: qsTr("Feeds"); value: Store.lastSyncLabel }
+                FactRow { title: qsTr("Version"); value: Qt.application.version }
+            }
+        }
+    }
+    Component {
+        id: offPage
+        PickPage { title: qsTr("Turn screen off after"); subtitle: qsTr("Without a touch. A tap turns it back on."); options: sheet.offTimes; current: Device.offAfterSec; onPicked: id => Device.offAfterSec = id }
+    }
+    Component { id: bedtimePage; TimePage { title: qsTr("Bedtime"); subtitle: qsTr("The screen turns off"); minutes: Device.bedtime; onMoved: to => Device.bedtime = to } }
+    Component { id: wakePage; TimePage { title: qsTr("Wake up"); subtitle: qsTr("The screen saver comes back on"); minutes: Device.wakeTime; onMoved: to => Device.wakeTime = to } }
+    Component {
+        id: restartPage
+        ConfirmPage {
+            title: qsTr("Restart McFly"); text: qsTr("The screen goes blank for a few seconds."); action: qsTr("Restart")
+            onConfirmed: { sheet.close(); System.restartApp() }
+        }
+    }
+    Component {
+        id: rebootPage
+        ConfirmPage {
+            title: qsTr("Reboot the Pi"); text: qsTr("The screen stays dark for about a minute."); action: qsTr("Reboot")
+            onConfirmed: { sheet.close(); sheet.whenFree("reboot", () => System.reboot()) }
+        }
+    }
+
+    // ---- Admin
+    Component {
+        id: adminTab
+        SheetPage {
+            Group {
+                label: qsTr("Performance")
+                SwitchRow {
+                    title: qsTr("Performance overlay")
+                    detail: Perf.forced ? qsTr("Frames, GPU, CPU and temperature, top right. On at every start: MCFLY_PERF_HUD is set in display.env.")
+                                        : qsTr("Frames, GPU, CPU and temperature, top right, once a second")
+                    on: Perf.enabled
+                    onFlipped: on => Perf.enabled = on
+                }
+                // It goes off with the overlay, so it is only there with it.
+                SwitchRow {
+                    objectName: "row-stress"
+                    visible: Perf.enabled
+                    title: qsTr("Draw every frame")
+                    detail: qsTr("Shows what this screen can keep up: 60 is its most, under 30 is too slow. It heats the Pi.")
+                    on: Perf.stress
+                    onFlipped: on => Perf.stress = on
+                }
+                FactRow { title: qsTr("From a computer"); detail: qsTr("display/scripts/pi-perf.sh shows the same and the rest of the Pi. See docs/PI_SETUP.md.") }
             }
         }
     }

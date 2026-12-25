@@ -12,7 +12,6 @@ Item {
 
     implicitWidth: 76
     implicitHeight: 44
-    opacity: enabled ? 1 : 0.4
     Behavior on opacity { NumberAnimation { duration: Theme.quick } }
 
     Lens {

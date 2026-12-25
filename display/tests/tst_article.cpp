@@ -110,6 +110,16 @@ class TestArticle : public QObject
 
     QList<Request> asks() const { return m_server.requests("POST", "/functions/v1/article"); }
 
+    // Items by name down the visual tree (a Repeater's aren't the screen's QObject children).
+    static void collect(QQuickItem *item, const QString &name, QList<QQuickItem *> &out)
+    {
+        for (QQuickItem *child : item->childItems()) {
+            if (child->objectName() == name)
+                out << child;
+            collect(child, name, out);
+        }
+    }
+
 private slots:
     void initTestCase()
     {
@@ -372,13 +382,108 @@ private slots:
         if (!dir.isEmpty())
             window.grabWindow().save(QStringLiteral("%1/article-%2-full.png").arg(dir, QTest::currentDataTag()));
 
+        // The code stands at the top when asked for, and puts one back where one was.
+        auto *page = screen->findChild<QQuickItem *>(QStringLiteral("storyReader"));
+        auto *code = screen->findChild<QQuickItem *>(QStringLiteral("storyCode"));
+        QVERIFY(page && code);
+        QVERIFY(!code->isVisible());
+        page->setProperty("contentY", 40);
+        QMetaObject::invokeMethod(screen.get(), "showCode", Q_ARG(QVariant, QStringLiteral("https://video.test/1")));
+        QTRY_VERIFY(code->isVisible());
+        QCOMPARE(code->property("url").toString(), QStringLiteral("https://video.test/1"));
+        QCOMPARE(page->property("contentY").toReal(), 0.0);
+        QTest::qWait(100);
+        if (!dir.isEmpty())
+            window.grabWindow().save(QStringLiteral("%1/article-%2-code.png").arg(dir, QTest::currentDataTag()));
+        QMetaObject::invokeMethod(screen.get(), "hideCode");
+        QTRY_COMPARE(page->property("contentY").toReal(), 40.0);
+        QVERIFY(!code->isVisible());
+
         // Closing clears the reader.
         QMetaObject::invokeMethod(screen.get(), "closeStory");
         QCOMPARE(reader.state(), QString());
 
+        // An article that can't be shown says so on the code, which opens by itself.
+        QTRY_VERIFY(!page->isVisible());
+        QVariantMap other = m_store->news().value("others").toList().value(0).toMap();
+        reader.present(other, QJsonObject{{"status", "unavailable"}});
+        screen->setProperty("story", other);
+        QTRY_VERIFY(code->isVisible());
+        QCOMPARE(code->property("url"), other.value("url"));
+        QCOMPARE(code->property("caption"), reader.article().value("note"));
+        QTest::qWait(300);
+        if (!dir.isEmpty())
+            window.grabWindow().save(QStringLiteral("%1/article-%2-unavailable.png").arg(dir, QTest::currentDataTag()));
+        QMetaObject::invokeMethod(screen.get(), "closeStory");
+
         qInstallMessageHandler(previous);
         sink = nullptr;
         QVERIFY2(qmlErrors.isEmpty(), qPrintable(qmlErrors.join(QLatin1Char('\n'))));
+    }
+
+    // The list: the lead once and the others under it, no headline cut on any
+    // panel, a tap opening the story. An older report is a page away, and
+    // closeStory() (idle) is back at the newest with nothing open.
+    void theListAtEverySize_data() { theOpenStoryAtEverySize_data(); }
+    void theListAtEverySize()
+    {
+        QFETCH(int, w);
+        QFETCH(int, h);
+        QFETCH(QString, tier);
+        auto *theme = m_engine->singletonInstance<QObject *>("McFly", "Theme");
+        theme->setProperty("tier", tier);
+        theme->setProperty("shortSide", qMin(w, h));
+        QQmlComponent component(m_engine);
+        component.setData("import QtQuick\nimport McFly\nNewsScreen {}", QUrl());
+        QScopedPointer<QObject> screen(component.create());
+        QVERIFY2(screen, qPrintable(component.errorString()));
+        QQuickWindow window;
+        window.resize(w, h);
+        auto *item = qobject_cast<QQuickItem *>(screen.get());
+        item->setParentItem(window.contentItem());
+        item->setSize(QSizeF(w, h));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        const auto labels = [&](const QVariant &text) {
+            QList<QQuickItem *> all, out;
+            collect(item, QString(), all);
+            for (QQuickItem *i : all)
+                if (i->isVisible() && i->property("text") == text && i->property("truncated").isValid())
+                    out << i;
+            return out;
+        };
+        const QVariantList stories = m_store->stories();
+        QVERIFY(stories.size() > 1);
+        for (const QVariant &story : stories) {
+            const auto found = labels(story.toMap().value("headline"));
+            QCOMPARE(found.size(), 1);
+            QVERIFY(!found.first()->property("truncated").toBool());
+        }
+
+        auto *lead = screen->findChild<QQuickItem *>(QStringLiteral("leadStory"));
+        QVERIFY(lead);
+        QTest::mouseClick(&window, Qt::LeftButton, {}, lead->mapToScene(QPointF(lead->width() / 2, 40)).toPoint());
+        QVERIFY(screen->property("storyOpen").toBool());
+        QCOMPARE(screen->property("story").toMap().value("id"), m_store->news().value("hero").toMap().value("id"));
+        screen->setProperty("story", QVariantMap());
+
+        const QVariant newest = m_store->news().value("id");
+        const QVariant other = m_store->newsReports().value(1).toMap().value("id");
+        QVERIFY(other.isValid() && other != newest);
+        screen->setProperty("reportsOpen", true);
+        QTest::qWait(300);
+        QList<QQuickItem *> rows;
+        collect(item, QStringLiteral("reportRow"), rows);
+        QCOMPARE(rows.size(), m_store->newsReports().size());
+        QTest::mouseClick(&window, Qt::LeftButton, {}, rows.at(1)->mapToScene(QPointF(200, 40)).toPoint());
+        QCOMPARE(m_store->news().value("id"), other);
+        QVERIFY(!screen->property("storyOpen").toBool()); // the lead is under that row
+        QVERIFY(!screen->property("reportsOpen").toBool());
+        QVERIFY(screen->property("older").toBool());
+        QMetaObject::invokeMethod(screen.get(), "closeStory");
+        QCOMPARE(m_store->news().value("id"), newest);
+        QVERIFY(!screen->property("older").toBool());
     }
 };
 

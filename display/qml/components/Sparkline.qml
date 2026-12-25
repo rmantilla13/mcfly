@@ -8,17 +8,13 @@ import McFly.Core
 // little headroom. Up days are green, down days coral.
 //
 // `progress` draws it on from the left (a screen's reveal: a clip, so the
-// path isn't rebuilt), the newest point landing last. `pulse` (a value that
-// just moved) sends three slow rings out from that point, then rests: a live
-// feed moves all day, and a ring that never stops is a redraw that never does.
+// path isn't rebuilt), the newest point landing last.
 Item {
     id: spark
     property var points: []
     property color color: Theme.success
     property real lineWidth: 3
     property real progress: 1
-    property bool pulse: false
-    property bool running: true
 
     readonly property int count: points ? points.length : 0
     readonly property real low: count > 0 ? Math.min.apply(null, points) : 0
@@ -97,27 +93,5 @@ Item {
         width: spark.lineWidth * 2.4; height: width; radius: width / 2
         color: spark.color
         opacity: Math.max(0, Math.min(1, (spark._drawn - 0.9) * 10))
-        Rectangle {
-            id: ring
-            anchors.centerIn: parent
-            width: parent.width; height: width; radius: width / 2
-            color: "transparent"
-            border.width: Math.max(1.5, spark.lineWidth * 0.6)
-            border.color: spark.color
-            opacity: 0
-            visible: ping.running
-        }
-    }
-    SequentialAnimation {
-        id: ping
-        running: spark.pulse && spark.running && spark._drawn >= 1 && spark.visible && spark.count > 1
-                 && Device.animatedTiles && !Device.idle
-        loops: 3
-        onStopped: { ring.opacity = 0; ring.scale = 1 }
-        ParallelAnimation {
-            ScaleAnimator { target: ring; from: 1; to: 3.2; duration: Theme.breath; easing.type: Easing.OutSine }
-            OpacityAnimator { target: ring; from: 0.55; to: 0; duration: Theme.breath; easing.type: Easing.OutSine }
-        }
-        PauseAnimation { duration: Theme.breath / 2 }
     }
 }

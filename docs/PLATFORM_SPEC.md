@@ -429,23 +429,28 @@ sparklines) + `quotes_latest` (`data` only: the holding, signals and stats
 of docs/AGENTS.md, shown while part of their agent's newest push), `news_reports` with embedded `news_items` (newest 14),
 and its own `devices.settings`, both ways (`SettingsBridge`: the server's copy is applied, a change made on the screen is
 sent with `device_update_settings`; the voice included, which the console and the app follow). Checks
-in (`devices.last_seen_at`) every 5 min. Screens: Home, Briefs, Markets,
-News (a story opens to its summary and key points or the full article,
-from `article` (§2.6), with Grok's picture leading the summary, the page's
-pictures and videos, and a QR code
-for the link, or for a video once one is tapped), Settings; screen savers
-Ambient (the default), Clock and Headlines; the quick-answer card (voice) and the Ask panel.
-Also read (optional, so an older backend doesn't fail the sync): the open
-`asks`, shown as a card at the top of the screen (under the screen saver;
-never waking the screen or speaking) with a button per choice, put off for
-half an hour with ×; a tap hides it at once and calls `answer_ask` after a
-six-second undo, and an answer that lost to another screen's says so; open `todos`,
-shown on Home's timeline; when a reminder's time comes (or came in the last
-5 minutes), a card at the top of the screen and the voice service read it out
-once (`FeedStore.reminderDue`). After an answer whose `done` has `changed`, it
-syncs at once.
+in (`devices.last_seen_at`) every 5 min. Screens: Home, Briefs, Markets, News (a
+story opens to its summary and key points or the full article, from `article`
+(§2.6), with Grok's picture leading the summary, the page's pictures and videos,
+and a QR code for the link, or for a video once one is tapped), Projects,
+Boards, Calendar, Games, Messages and Settings. The nav has five places (Home,
+Calendar, Messages, Ask, More); More opens the other pages, Settings and Sleep.
+Screen savers (Ambient is the default); the quick-answer card (voice) and the
+Ask panel. Also read (optional, so an older backend doesn't fail the sync): the
+open `asks`: Home lists the oldest under "Needs you" and its nav item carries
+how many wait; a tap opens it over the page with a button per choice, its
+detail and its link's code. **Later** puts it off for half an hour (half of
+what is left, when it closes sooner), on this display only; × just shuts it.
+One that arrives while another page is up shows once as a banner at the top,
+with Answer (under the screen saver; never waking the screen or speaking). A
+choice hides it at once and calls `answer_ask` after a six-second undo, and an
+answer that lost to another screen's says so; open `todos`, on Home among
+what's ahead and on Calendar, each on its day; when a reminder's time comes (or
+came in the last 5 minutes), a card at the top of the screen and the voice
+service read it out once (`FeedStore.reminderDue`). After an answer whose
+`done` has `changed`, it syncs at once.
 
-Messages (the ninth screen, `--screen messages`; optional, so an older
+Messages (`--screen messages`; optional, so an older
 backend shows "Messages aren't set up yet"): `MessageStore` reads the
 thread once, then only what changed (`updated_at` after the newest seen
 less 30 s, rows de-duplicated by id), every 5 s while Messages is open or
@@ -466,8 +471,8 @@ reaches the network. A voice note from the person plays when it arrives,
 under the same guards as the read-aloud. A reply seen for the
 first time elsewhere is a card at the top of the screen with Reply, read out
 once; it wakes the screen unless the screen is asleep, where it waits under
-the sleep cover. The rail's Messages carries the unread count. Asks never
-show on Messages. `platform_settings` is read with every poll (`select=*`,
+the sleep cover. The nav's Messages carries the unread count. Asks never
+show as a banner on Messages. `platform_settings` is read with every poll (`select=*`,
 so an older backend still answers) for the names and away mode: while
 away, Messages is the whole window, the rail (or bar), the assistant, the
 wake-word card and Settings out of reach, so the chat is all there is;
@@ -481,7 +486,7 @@ the end of the countdown. On the landscape tiers who's writing and the
 quick messages are a column of their own beside the thread, never over it.
 **Away mode from the screen**: "I'm heading out" beside the title asks how
 long (till they're back, 1, 2, 4 or 8 hours) and turns it on through
-`device_set_away`; "I'm home" on the banner turns it off. The banner
+`device_set_away`; "Hold: I'm home" in the header ends it. The header
 follows once the server has it; a refusal is a toast saying why.
 
 ## 4. Apple app

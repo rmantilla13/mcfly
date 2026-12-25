@@ -26,7 +26,7 @@ Item {
     // Wide and short (the 7" panel): the board on the left, everything else
     // in a column beside it. Plain geometry, not anchors, so the shape can switch.
     readonly property bool side: width > height * 1.4
-    readonly property real sideWidth: Math.min(460, width * 0.5)
+    readonly property real sideWidth: header.implicitWidth
 
     readonly property color xColor: "#F07F5A"
     readonly property color oColor: "#4F7CF7"
@@ -135,11 +135,13 @@ Item {
         x: game.side ? game.width - game.sideWidth : 0
         y: 0
         width: game.side ? game.sideWidth : game.width
-        columns: game.side ? 1 : 3
+        // The switches and the score need 806 to sit in one row.
+        columns: game.side || width < 830 ? 1 : 3
         columnSpacing: 12
         rowSpacing: 12
 
-        Row {
+        Grid {
+            columns: game.side ? 1 : 2
             spacing: 12
             SegmentedControl {
                 options: [qsTr("2 players"), qsTr("vs McFly")]
@@ -153,7 +155,7 @@ Item {
                 onSelected: index => game.hard = index === 1
             }
         }
-        Item { visible: !game.side; Layout.fillWidth: true }
+        Item { visible: header.columns > 1; Layout.fillWidth: true }
         Row {
         spacing: 12
         Repeater {
@@ -163,7 +165,7 @@ Item {
             delegate: Rectangle {
                 required property var modelData
                 implicitWidth: Math.max(88, chip.implicitWidth + 32)
-                implicitHeight: 64
+                implicitHeight: Math.max(64, chip.implicitHeight + 8)
                 radius: Theme.radiusSm
                 color: Theme.surface
                 Column {
@@ -196,7 +198,7 @@ Item {
         text: game.winner ? (game.vsComputer ? (game.winner === "X" ? qsTr("You win!") : qsTr("McFly wins!"))
                                              : qsTr("%1 wins!").arg(game.winner))
             : game.draw ? qsTr("It's a draw")
-            : game.computerTurn ? qsTr("McFly is thinking…")
+            : game.computerTurn ? qsTr("McFly's turn")
             : game.vsComputer ? qsTr("Your turn")
             : qsTr("%1's turn").arg(game.turn)
         color: game.winner === "X" ? game.xColor : game.winner === "O" ? game.oColor : Theme.text

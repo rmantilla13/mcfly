@@ -27,7 +27,7 @@ Item {
             required property int index
             readonly property color tone: index % 2 ? awning.between : awning.stripe
             x: index * awning.step
-            width: awning.step + 0.5
+            width: awning.step + (index < awning.count - 1 ? 0.5 : 0) // no seams, no sliver past the end
             height: awning.height
             Rectangle {
                 width: parent.width
@@ -59,7 +59,7 @@ Item {
     }
 
     Rectangle {
-        visible: awning.sign !== "" && awning.height >= 30
+        visible: awning.sign !== "" && height >= Theme.fontXs * 1.2
         anchors.horizontalCenter: parent.horizontalCenter
         y: awning.height * 0.2
         width: signLabel.implicitWidth + awning.height * 0.8
@@ -73,9 +73,8 @@ Item {
             anchors.centerIn: parent
             text: awning.sign
             color: awning.plaqueInk
-            font.pixelSize: Math.max(12, parent.height * 0.5)
-            font.weight: Font.Bold
-            font.letterSpacing: 1
+            font.pixelSize: Math.max(Theme.fontXs, parent.height * 0.5)
+            font.weight: Font.DemiBold
         }
     }
 }

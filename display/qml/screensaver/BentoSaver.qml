@@ -39,9 +39,8 @@ SaverBase {
                 Layout.fillWidth: true
                 text: parent.parent.kicker
                 color: parent.parent.kickerColor
-                font.pixelSize: Theme.fontXs - (Theme.mini ? 2 : 1)
-                font.weight: Font.Bold
-                font.letterSpacing: 1.3
+                font.pixelSize: Theme.fontXs
+                font.weight: Font.DemiBold
                 elide: Text.ElideRight
             }
         }
@@ -111,15 +110,20 @@ SaverBase {
             }
         }
         Tile {
-            kicker: Qt.formatDate(s.now, "dddd").toUpperCase()
+            kicker: Qt.formatDate(s.now, "dddd")
             Item { Layout.fillHeight: true }
             Value { text: Qt.formatDate(s.now, "MMMM d") }
         }
         Tile {
-            kicker: qsTr("NEXT")
+            kicker: qsTr("Next")
             kickerColor: s.tone(Theme.accent, s.cardMuted, s.inkNight)
             Item { Layout.fillHeight: true }
-            Value { text: s.nextEvent ? s.nextEvent.title : qsTr("Nothing more today") }
+            Value {
+                text: s.nextEvent ? s.nextEvent.title : qsTr("Nothing more today")
+                // A long name a size down, and on three lines.
+                font.pixelSize: text.length > 18 ? (Theme.mini ? Theme.fontSm : Theme.fontMd) : s.value
+                maximumLineCount: 3
+            }
             Label {
                 Layout.fillWidth: true
                 visible: !!s.nextEvent
@@ -131,7 +135,7 @@ SaverBase {
         }
         Tile {
             cs: 2
-            kicker: qsTr("LATER TODAY")
+            kicker: qsTr("Later today")
             Repeater {
                 model: s.todaysEvents.slice(1, Theme.mini ? 3 : 4)
                 delegate: RowLayout {
@@ -139,7 +143,7 @@ SaverBase {
                     Layout.fillWidth: true
                     spacing: 10
                     Rectangle { width: 4; Layout.preferredHeight: 20; radius: 2; color: modelData.color }
-                    Label { Layout.fillWidth: true; text: modelData.title; color: s.cardInk; font.pixelSize: s.small + 2; font.weight: Font.Medium; elide: Text.ElideRight }
+                    Label { Layout.fillWidth: true; text: modelData.title; color: s.cardInk; font.pixelSize: s.small + 2; font.weight: Font.Medium; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
                     Label { text: s.timeLabel(modelData.startMs); color: s.cardMuted; font.pixelSize: s.small + 2 }
                 }
             }
@@ -147,7 +151,7 @@ SaverBase {
         }
         Tile {
             cs: 2
-            kicker: qsTr("MARKETS")
+            kicker: qsTr("Markets")
             kickerColor: s.tone(Theme.success, s.cardMuted, s.inkNight)
             Item { Layout.fillHeight: true }
             RowLayout {
@@ -168,12 +172,12 @@ SaverBase {
             Note { Layout.fillHeight: false; visible: s.tickers.length === 0; text: qsTr("No quotes yet") }
         }
         Tile {
-            kicker: s.brief.title ? (s.brief.agentName || qsTr("Brief")).toUpperCase() : qsTr("BRIEF")
+            kicker: s.brief.title ? (s.brief.agentName || qsTr("Brief")) : qsTr("Brief")
             kickerColor: s.tone(s.brief.agentColor || Theme.accent, s.cardMuted, s.inkNight)
             Note { text: s.brief.title || qsTr("No brief yet"); color: s.brief.title ? s.cardInk : s.cardMuted }
         }
         Tile {
-            kicker: s.blocked.length > 0 ? qsTr("NEEDS YOU") : qsTr("TOP STORY")
+            kicker: s.blocked.length > 0 ? qsTr("Needs you") : qsTr("Top story")
             kickerColor: s.blocked.length > 0 ? s.tone("#B23224", "#FF9B8A", s.inkNight) : s.cardMuted
             Note {
                 readonly property string say: s.blocked.length > 0 ? qsTr("%1 is blocked").arg(s.blocked[0].name) : (s.hero.headline || "")

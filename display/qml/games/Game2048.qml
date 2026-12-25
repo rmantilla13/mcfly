@@ -10,6 +10,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.LocalStorage
+import McFly
 import "../../games/2048/game.js" as Game
 
 Rectangle {
@@ -178,25 +179,25 @@ Rectangle {
         x: game.side ? board.x + board.width + game.pad : board.x
         y: game.pad
         width: game.side ? game.width - x - game.pad : board.width
-        height: game.side ? board.height : 96
+        height: 96
 
         Label {
             id: title
-            x: 0
-            y: game.side ? 0 : (parent.height - height) / 2
+            // The small panels have the name over the game already.
+            visible: game.side && !Theme.mini
             text: "2048"
             color: game.ink
             font.pixelSize: 64
-            font.bold: true
+            font.weight: Font.DemiBold
         }
 
         Row {
-            x: game.side ? 0 : parent.width - width
-            y: game.side ? title.height + 12 : (parent.height - height) / 2
+            id: scores
+            y: title.visible ? title.height + 12 : game.side ? 0 : (parent.height - height) / 2
             spacing: 10
 
             ScoreBox {
-                label: qsTr("SCORE")
+                label: qsTr("Score")
                 value: game.score
                 // Points from the last move float up out of the score.
                 Label {
@@ -204,28 +205,31 @@ Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     color: Qt.rgba(119 / 255, 110 / 255, 101 / 255, 0.9)
                     font.pixelSize: 30
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     opacity: 0
                 }
             }
-            ScoreBox { label: qsTr("BEST"); value: game.best }
-
-            Rectangle {
-                width: newGameLabel.implicitWidth + 48
-                height: 76
-                radius: 6
-                color: "#8f7a66"
-                scale: newGameTap.pressed ? 0.96 : 1
-                Label {
-                    id: newGameLabel
-                    anchors.centerIn: parent
-                    text: qsTr("New Game")
-                    color: game.brightInk
-                    font.pixelSize: 22
-                    font.bold: true
-                }
-                TapHandler { id: newGameTap; onTapped: game.restart() }
+            ScoreBox { label: qsTr("Best"); value: game.best }
+        }
+        // Under the scores beside the board, across from them over it.
+        Rectangle {
+            id: newGame
+            x: game.side ? 0 : parent.width - width
+            y: game.side ? scores.y + scores.height + 10 : scores.y
+            width: newGameLabel.implicitWidth + 48
+            height: 76
+            radius: 6
+            color: "#8f7a66"
+            scale: newGameTap.pressed ? 0.96 : 1
+            Label {
+                id: newGameLabel
+                anchors.centerIn: parent
+                text: qsTr("New game")
+                color: game.brightInk
+                font.pixelSize: Theme.fontSm
+                font.weight: Font.DemiBold
             }
+            TapHandler { id: newGameTap; onTapped: game.restart() }
         }
     }
 
@@ -250,15 +254,15 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: box.label
                 color: "#eee4da"
-                font.pixelSize: 15
-                font.bold: true
+                font.pixelSize: Theme.fontXs
+                font.weight: Font.DemiBold
             }
             Label {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: box.value
                 color: "white"
                 font.pixelSize: 30
-                font.bold: true
+                font.weight: Font.DemiBold
             }
         }
     }
@@ -267,12 +271,14 @@ Rectangle {
         id: board
         readonly property real gap: width * 0.03          // 15 px on the 500 px web board
         readonly property real cell: (width - gap * 5) / 4
+        readonly property real under: header.y + header.height + game.pad // when under the scores
         function at(i) { return gap + i * (cell + gap) }
 
         x: game.side ? game.pad : (game.width - width) / 2
-        y: game.side ? game.pad : header.y + header.height + game.pad
-        width: game.side ? Math.max(0, Math.min(game.height - 2 * game.pad, game.width * 0.5))
-                         : Math.max(0, Math.min(game.width - 2 * game.pad, game.height - y - game.pad))
+        y: game.side ? game.pad : under + Math.max(0, (game.height - under - game.pad - height) / 2)
+        // Two scores of five digits fit beside it.
+        width: game.side ? Math.max(0, Math.min(game.height - 2 * game.pad, game.width - 3 * game.pad - 310))
+                         : Math.max(0, Math.min(game.width - 2 * game.pad, game.height - under - game.pad))
         height: width
         radius: 8
         color: "#bbada0"
@@ -355,9 +361,9 @@ Rectangle {
                 Label {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: game.won ? qsTr("You win!") : qsTr("Game over!")
-                    color: game.won ? game.brightInk : game.ink
-                    font.pixelSize: 60
-                    font.bold: true
+                    color: game.ink
+                    font.pixelSize: Math.min(60, board.width * 0.13)
+                    font.weight: Font.DemiBold
                 }
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -377,8 +383,8 @@ Rectangle {
                                 anchors.centerIn: parent
                                 text: modelData.text
                                 color: game.brightInk
-                                font.pixelSize: 22
-                                font.bold: true
+                                font.pixelSize: Theme.fontSm
+                                font.weight: Font.DemiBold
                             }
                             TapHandler {
                                 id: messageTap

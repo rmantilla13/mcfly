@@ -72,10 +72,10 @@ Item {
     // ---- What to say.
 
     readonly property string clockText: Qt.formatTime(now, "h:mm AP").split(" ")[0]
-    readonly property string ampm: Qt.formatTime(now, "AP")
+    readonly property string ampm: Qt.formatTime(now, "ap")
     readonly property string dateText: Qt.formatDate(now, "dddd, MMMM d")
     // Today's timed events, the ones over included (the Day line draws them).
-    readonly property var dayEvents: Store.events.filter(e => !e.all_day && e.day === Store.today)
+    readonly property var dayEvents: (Store.eventDays[0] || ({ events: [] })).events.filter(e => !e.all_day)
     readonly property var todaysEvents: dayEvents.filter(e => e.endMs > minuteMs)
     readonly property var nextEvent: todaysEvents.length > 0 ? todaysEvents[0] : null
     readonly property var laterEvents: todaysEvents.slice(1, 3)

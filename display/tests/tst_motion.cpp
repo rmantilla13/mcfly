@@ -538,7 +538,7 @@ private slots:
                         m_scene->setProperty("probeColors", colors);
                         m_scene->setProperty("probeDark", mode == 2 ? dkA + (dkB - dkA) * t : double(mode));
                         const QList<QVector3D> drawn = probeDrawn();
-                        const QVector3D strong = oklab(probe->property("strong").value<QColor>());
+                        const QVector3D strong = oklab(probe->property("ink").value<QColor>());
                         if (k > 0) {
                             for (qsizetype i = 0; i < drawn.size(); ++i) {
                                 const double d = (drawn[i] - last[i]).length();

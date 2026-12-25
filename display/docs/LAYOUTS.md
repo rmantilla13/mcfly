@@ -1,26 +1,53 @@
 # Display layouts: one grammar, every panel
 
 The McFly display runs on four kinds of panel. They are four settings of one
-design, not four designs: the same homeOS language (left nav rail with the
-gliding glass pill, white cards on the warm time-of-day canvas, GradientTile
-highlights, glass controls, cross-fading pages, 64 px targets, no hover) bent,
-never broken, to the room it has. `layout-manifest.json` is the same spec as data.
+design, not four designs: the same homeOS language (the nav with its gliding
+glass pill, surfaces on the warm time-of-day canvas or on black, one
+GradientTile, glass controls, cross-fading pages, 64 px targets, no hover)
+bent, never broken, to the room it has. `layout-manifest.json` is the same
+spec as data.
 
-Two axes come out of one measurement of the window, in `Main.qml`:
+## The rules
+
+What keeps a page calm, on every panel. A new page or a new feed follows
+them before it follows anything else here.
+
+1. **One main thing a screen**, and at most three that support it. The rest is
+   one tap away: a list opens its item as a page, a tile opens its list.
+2. **A fact is told once.** A count shows in one place, a title is not
+   repeated inside what it opens.
+3. **Rows, not boxes.** A list is rows straight on the page with a hairline
+   between them (`RowList`, `ListRow`). A surface is for one short group
+   (what needs you, the glances) or for a tile of the one bento (Boards, More).
+4. **Nothing smaller than `fontXs`**, no capitals, no spaced letters. A quiet
+   label is `SectionLabel`: small, muted, in sentence case.
+5. **Names, questions and errors wrap; they are never cut.** Only a second
+   line may end in "…", and then a tap shows all of it.
+6. **Colour means something**: red blocked, down or in conflict; green up;
+   amber paused or a warning; the accent for what is chosen or the one main
+   action. At most one soft highlight a view.
+7. **No dead control.** One that can't work now isn't there, or says why.
+8. **Empty says what will appear and how to get it**, in two lines and one
+   code to scan.
+
+## Two axes
+
+Both come out of one measurement of the window, in `Main.qml`:
 
 - **Tier** (the frame): where the nav goes, how many columns the page has,
-  whether a detail is a pane beside its list or a page pushed over it.
+  whether a detail stands beside its list or is a page of its own.
   Decided by orientation and width.
 - **Scale** (the size): type, radius, padding. Decided by the shorter side of
-  the window, because that is what limits how big type can be.
+  the window, because that is what limits how big type can be. Wide sets its
+  type a step larger still: it is read from further off.
 
 ```
 tier  = portrait ? tall : width < 1000 ? mini : width < 1600 ? compact : wide
-scale = shortSide < 600 ? s : m     (l is reserved; today m is used above 600)
+scale = shortSide < 600 ? s : m
 ```
 
-`Theme.compact` stays (`tier !== "wide"`), so every existing
-`Theme.compact ? a : b` binding keeps its meaning at Compact, Mini and Tall.
+`Theme.compact` is `tier !== "wide"`, so a `Theme.compact ? a : b` binding
+holds at Compact, Mini and Tall.
 
 ## Tiers
 
@@ -28,165 +55,193 @@ scale = shortSide < 600 ? s : m     (l is reserved; today m is used above 600)
 |---|---|---|---|---|
 | Rule | landscape, width ≥ 1600 | landscape, 1000 ≤ width < 1600 | landscape, width < 1000 | portrait (height > width) |
 | Panels | 1920×1080 TV or monitor; 4K at scale 2; the 10.1" at scale 1 | the 10.1" 1920×1200 at `QT_SCALE_FACTOR=1.5` → 1280×800 (primary) | the 7" Touch Display, 800×480 | the Touch Display 2, 720×1280 |
-| Scale | m | m | s | m (s below 600 wide) |
-| Nav | rail 124 wide, icon + label | rail 100 wide, icon + label | bottom bar 76 tall, icon only, the active slot shows its label | bottom bar 84 tall, same |
-| Page margin / gutter | 40 / 24 | 24 / 16 | 16 / 12 | 20 / 16 |
-| Page area | 1716×1000 | 1132×752 | 768×388 | 680×1156 |
-| Detail (`Theme.paned`) | pane beside the list | pane beside the list | pushed page with a back arrow | pushed page |
-| List / pane width | 520 / 440 | 440 / 380 | — | — |
-| Pictures on pages | yes | yes | no (tinted initials) | yes |
-| Home | fills the screen; only the day list scrolls | same | same, by dropping the ask bar | a feed that scrolls |
+| Scale | m, a step larger | m | s | m (s below 600 wide) |
+| Nav | rail 144 wide | rail 120 wide | bar 76 tall | bar 84 tall |
+| Page margin / spacing | 56 / 32 | 40 / 24 | 16 / 12 | 24 / 20 |
+| Page area | 1664×968 | 1080×720 | 768×372 | 672×1148 |
+| A detail (`MasterDetail`) | beside its list | a page, with a back arrow | a page | a page |
+| Rows at least | 100 | 88 | 68 | 88 |
+| Pictures | yes | yes | no | yes |
+| Home | fits the screen | fits the screen | fits the screen, without the ask and the glances (the bar and More have them) | scrolls |
 
-A rail needs about 790 px of height for nine items and three buttons at
-64 px targets (on Compact the items abut); that, not taste, is why Mini
-(480 tall) gets the bar. Tall gets it because a rail would eat a fifth of a
-720 px width.
+Settings' rows are 16 less, never under a touch target: there are more of them
+to look down.
+
+`Theme.paned` is Wide and Compact: the tiers with a rail. A detail stands
+beside its list on Wide alone (`MasterDetail.paned`): at Compact the two
+halves were each too tight to read from across the room.
 
 ## Scale
 
-| token | s | m |
-|---|---|---|
-| fontXs / Sm / Md / Lg / Xl | 14 / 16 / 20 / 26 / 36 | 15 / 18 / 23 / 30 / 44 |
-| fontHuge (saver clocks) | 64 | 88 (Compact) / 112 (Wide) |
-| radius / radiusSm | 24 / 16 | 28 / 18 |
-| touchTarget | 64 | 64 |
+| token | s | m | Wide |
+|---|---|---|---|
+| fontXs / Sm / Md / Lg / Xl | 14 / 16 / 20 / 26 / 36 | 18 / 21 / 26 / 36 / 48 | 20 / 24 / 30 / 42 / 56 |
+| fontHuge (saver clocks) / fontClock (Home) | 64 / 104 | 88 / 140 | 112 / 196 |
+| radius / radiusSm | 24 / 16 | 28 / 18 | 28 / 18 |
+| touchTarget | 64 | 64 | 64 |
+| readWidth (text to read) | 760 | 760 | 860 |
 
-The touch target never drops. That one constant is why Mini shows fewer
-things rather than smaller things: its regions *drop* and *push* instead of
-shrinking below the target.
+A page's title is `fontLg`, a row's `fontMd` less 2, the line under it
+`fontSm`. The touch target never drops, so Mini shows fewer things rather
+than smaller ones.
 
 ## Collapse rules, in the order every region follows
 
-1. **Shrink**: fewer rows (tickers 6 → 4 → 3), shorter fixed heights
-   (story cards 280 → 250 → 230), fewer `maximumLineCount`.
-2. **Stack**: at Tall a band's regions go top-to-bottom in their
+1. **Shrink**: fewer rows, then the type of the smaller scale.
+2. **Stack**: at Tall a page's regions go top to bottom in their
    left-to-right order inside one `FocusFlickable`.
-3. **Push**: at Mini and Tall a side pane (reader, symbol detail, project
-   detail, the day) becomes a page pushed over its list with `‹` in the
-   header. `MasterDetail.qml` does this for every screen.
-4. **Drop**: at Mini only, a region leaves, and the rule says where its
-   content still is (the bar's sparkle instead of Home's ask bar; headlines
-   instead of a hero picture).
+3. **Push**: below Wide a detail is a page over its list with a back arrow in
+   the header. `MasterDetail.qml` does it for every screen.
+4. **Drop**: at Mini (and the ask at Tall) a region leaves, and the rule says
+   where its content still is (the bar's Ask instead of Home's ask; More
+   instead of Home's glances).
 
 ## Navigation
 
-Order everywhere: Home · Briefs · Markets · News · Projects · Boards ·
-Calendar, then Ask (sparkle), Settings (gear) and Sleep (moon).
+Five places, in this order on every panel: **Home, Calendar, Messages, Ask,
+More**. More (`MoreScreen.qml`) is a tile each for the pages that aren't among
+them (Briefs, Markets, News, Projects, Boards, Games) with the one line that
+says whether to open it, and the two things done to the display itself,
+Settings and Sleep. It stays lit while one of its pages is up. Every page has
+one place only (`everyPageHasOnePlace` in `tests/tst_screens.cpp`).
 
-`NavRail.qml` has one model and two shapes. `horizontal: Theme.navMode ===
-"bar"` lays the same items out along the bottom: icon-only slots (`barSlot`,
-64 px where eight fit), the active slot widening to fit its label (the pill
-animates `x` and `width`), a divider, then the three round buttons in 64 px
-slots. The slots abut; the pill is inset 4 px. At 720 wide the item slots
-narrow to 50 px and the bar is about 700 px, centred; at 800 they are 60.
-In the rail the three buttons are discs smaller than a target (44 at
-Compact, 52 at Wide), each centred in a 64 px slot it takes taps across
-(`IconButton.hitMargin`), so they sit apart and the rail fits 800 px.
+`NavRail.qml` has one model and two shapes: a rail, or with `horizontal` a
+bar. Either way the five slots share its length, an icon over its word in
+each, always both, and a slot takes taps across all of it. Messages carries
+its unread count and Home the questions waiting for an answer; neither shows
+on the place you are at. While an answer is on its way and the assistant is
+shut, a ring turns round Ask.
+
+The page indexes are fixed (`Main.qml`): Home 0, Briefs 1, Markets 2, News 3,
+Projects 4, Boards 5, Calendar 6, Games 7, Messages 8, More 9. The store's
+rows carry them as their `target`.
 
 The controls are glass (`Lens.qml`, drawn by `shaders/lens.frag`; what they
-share is `Glass.qml`). The rail shows the aura (the glow's colour fields,
-fixed to the window) faintly and still, cached as a quarter-size layer; the
-pill is clear glass that gathers more of it, so it bends a different part as
-it glides. Everything chosen is the same "active" glass under `Glass.ink`:
-the segment thumb, the chosen chip, Ask, the day picked on Calendar, the
-project or holding open beside its detail, the screen saver picked in
-Settings; the picked brief gets a clear slab of it laid over its row. A
-PillButton left as it is is the primary action in `Glass.primary`;
-everything else is its own fill, lit like glass. Without shaders each is a
-plain rounded rect, the active ones in `Theme.accentSoft`.
+share is `Glass.qml`). The nav's pill is clear glass that gathers the aura.
+Everything chosen is the same "active" glass under `Glass.ink`: the segment
+thumb, the chosen chip, the lit place. A PillButton left as it is is the
+primary action in `Glass.primary`; everything else is its own fill, lit like
+glass. Without shaders each is a plain rounded rect, the active ones in
+`Theme.accentSoft`.
 
-`ScreenHeader.qml` is every screen's first row: title, subtitle, an optional
-back arrow while a detail is pushed, and a control slot. At Mini and Tall the
-controls wrap to a second row so titles never truncate.
+## The kit
+
+Every page is made of these (`qml/components`), so they line up:
+
+- `ScreenHeader`: the first row: the title, a quiet line under it, a back arrow
+  on a pushed page, the page's controls at the right. At Mini and Tall the
+  controls move to a row of their own when the title needs the width, so a
+  title is never cut.
+- `ChipRow` under it: filters. Not there with only one choice.
+  `SegmentedControl` in the header: two or three views of the same thing.
+- `RowList` with `ListRow`s: the list. A title that wraps, a line under it, one
+  thing at the right. The list reaches past the margins so a pressed row's
+  plate does too, and its words keep to them.
+- `MasterDetail`: a list and what it opens. `PushedPage`: a page laid over
+  another, which `MasterDetail`, News and Boards all use.
+- `NoticeCard`: whatever floats over a page (a question, a reminder, a
+  message). In the dark it is a step lighter than the cards it covers.
+- `NextCard`, `NeedsList`, `Glances`, `AskPill`: Home's four parts. Every layout
+  has the first two.
+- `EmptyState` and `QrPanel`: nothing here yet, and the code that sets it up.
+  Behind "On your phone", a page's code shows when asked for.
 
 ## Layers
 
-Unchanged from `Main.qml`, bottom to top: the nav and the pages (rail: side
-by side; bar: pages above the bar), `AssistantPanel` over the pages (right
-of the rail, or above the bar), Controls popups in the overlay, then the
-Layers: keyboard (2), toast (3), screen saver (4), QuickAnswer (5), sleep
-cover (6). At bar tiers the toast and QuickAnswer sit above the bar and the
-offline pill moves to the top centre so it never covers a header's controls.
+Bottom to top (`Main.qml`): the nav and the pages; `AssistantPanel` over the
+pages; the question sheet and the banner (2); Controls popups in the overlay
+(Settings); the keyboard (2), the toast and the undo (3), the screen saver
+(4), QuickAnswer and the reminder and message cards (5), the sleep cover (6).
+At bar tiers the toast and QuickAnswer sit above the bar. Where the foot of the
+window is taken (the assistant, Messages, the voice card) the toast and the
+undo go to the top. A question's card stands clear of the undo's place at the
+foot, so the next question's answers are never under it, and what has just come
+up takes no tap for 0.6 s: a double tap can't answer it unread.
+
+**What lies on top keeps its taps.** A row's `TapHandler` only watches a press,
+so a tap on a row of an overlay would open the row under it too. An overlay
+with rows on it (`PushedPage`, the Settings sheet) or a handler of its own (the
+undo) therefore has one more on its background that claims the press:
+`TapHandler { gesturePolicy: TapHandler.WithinBounds }`. One without, like
+`NoticeCard`, does with a `MouseArea` (`tapsStopAtWhatIsOnTop` in
+`tests/tst_screens.cpp`).
 
 ## Screens
 
-| screen | Wide | Compact | Mini | Tall |
-|---|---|---|---|---|
-| Home | [greeting, clock 112, date; what stands out (one line, turning); up next on a gradient tile, a ring counting down its last hour, a bar while it's on; blocked; quick questions, 2 rows; ask 88] ≤ 520 · [the ticker tape, every symbol, each with its line; TODAY; the day list, kept at now, resting on a whole row, a thread down its gutter with now on it; under its last row, TOMORROW and its events as a preview]. Nothing up next or blocked: the clock grows to 176 and sits mid-column | same, clock 88 (144), tape without lines | same, clock 64 (104), what stands out 58, no questions or ask bar | feed: clock, what stands out, up next, blocked, ask, tape, every row of the day on the thread, then TOMORROW |
-| Briefs | list 520 \| reader: the body in order, its points on dots (`blocks`) | list 440 \| reader, same | one-line rows → push reader | rows → push reader |
-| Markets | breadth bar; grid 3 (line, price, low–high bar) \| pane 440 | breadth bar; grid 2, same \| pane 380 | breadth in the subtitle; grid 3 × 112, no low–high bar → push | breadth bar; grid 2 × 150, then the biggest mover large in the room under it (from 300 px) → push |
-| Metrics | grid 4, coloured by good, "usually …" | grid 3, same | grid 2, no "usually" | grid 2 |
-| News | hero 360, its picture drifting (Ken Burns); cards 4 × 280 | hero 300, same; cards 3 × 250 | lead row (no picture); rows 2 × 88 → story without a picture | hero 240, same; cards 2 × 290 → picture on top |
-| Projects | list: status chips, a group per status (Blocked, Active, Paused, Up next, Done), a row each with its stage bar or progress and what's next \| pane 460: tile with a ring 132, then stages, next and the updates as a thread | list \| pane 400, ring 108 | list → push, ring 84 | list → push |
-| Boards | bento of 6: first metric a 2×2 hero tile, statuses in a row one health strip (up to 6 a row, then it wraps a row taller), charts 4×2, progress a ring | bento of 4, same (4 a row) | bento of 2: no hero, charts 2×2, 3 statuses a row; chips scroll | bento of 2, same |
-| Calendar | 14 days \| agenda \| day tile 420: the day's hours with its events, now gliding down them, then its calendars | 10 days \| agenda \| tile 360, same | 7 days; agenda | 7 days; tile 230 (two rows); agenda |
-| Games | cards 3 a row × 380, scrolling \| open: full screen, over the rail: the game as large as fits (Same Game and Maroon scaled from 320 × 480), X and (i) down the right, how to play over the game | cards 3 × 280, same | cards 3 × 128, no taglines \| open: full screen, over the bar; the name, (i) and X along the top (the games keep the full width); the board left, its controls beside it | cards 2 × 300 \| open: full screen, over the bar; the name, (i) and X along the top, the game under them |
-| Messages | the thread with home's on the right, the box with Voice note and Send \| a column 400 beside it: who's writing (a chip a name), the quick messages, wrapped; away: the whole window (no rail), a gradient header over both with who's out, the countdown and Hold: I'm home | same, the column 340 | who's writing and the quick messages a row each, above and below the thread, the mic an icon; away: a one-line header | who's writing above the thread, the quick messages wrapped under it; away: the whole window (no bar), the header as Compact's |
-| Assistant | as today | as today | subtitle dropped; bubbles 85 % | bubbles 85 % |
-| QuickAnswer | 880 wide | 760 | page − 32, orb 120×88, 4 lines | 680, 6 lines |
-| Setup | card ≤ 1240, 2 columns | ≤ 1120, 2 columns | page − 32, 2 columns, digits 56×76, QR 120 | page − 40, 1 column, scrolls |
-| Settings | 1100, 2 columns: this screen \| about and your account | 1100, 2 columns, same | page − 16, 1 column | page − 32, 1 column |
-| Ambient saver | clock 200, rail of 4 cards 260 | clock 168, 3 cards 220 | clock 104, 2 cards 150, no "then" line | clock 150, cards 2 × 2 at 220 |
-| Clock saver | clock 0.2 w, 5 symbols | same | 3 symbols | symbols wrap |
-| Headlines saver | headline 64 | 54 | 36, clock 56 | 44 |
-| Poster saver | clock as wide as the page, next line 44 | same | next line 26 | same as Wide |
-| Split saver | clock \| one card, turning every 30 s | same | card text a size down, no "then" line | clock over the card |
-| Day line saver | clock, the day's ribbon 8 am to 10 pm, next line | same | bar 12, names 14 | same |
-| Bento saver | 4 × 3 tiles, the clock 2 × 2 | same | tiles' text a size down | 2 columns |
-| Dial saver | ring 0.52 w \| 5 events | same | 3 events | ring over 3 events |
-| Ticker saver | centred clock, band 84 rolling 30 px a second | same | band 56 | same |
+What each has on it, on the 10.1" panel first: that is the one to design for.
+The other three are the same page with the changes listed. "Row" is a
+`ListRow`; "page" is one pushed over the list with a back arrow (on Wide, the
+pane beside it).
 
-### Home at Mini (768 × 388, the day list scrolls)
+| screen | On it, at Compact | Elsewhere |
+|---|---|---|
+| Home, *Today* | Left: the date and the clock, what needs you (questions, then trouble), the ask. Right: what's next on the gradient tile, a ring emptying in its last hour or a bar filling while it's on, then the rest as rows and "5 more today, 7 tomorrow". Along the bottom a line each from the newest brief, the markets and the news. With nothing waiting the clock grows | Mini: no ask and no glances. Tall: one column, without the ask, scrolling when it has to |
+| Home, *Bento* | Six equal places: the time, what's next, what needs you (the list, as on the other two), the brief, the markets, the lead story. A tile keeps its place when it's empty | Tall: 2 × 3 |
+| Home, *Assistant* | A dark card on the voice glow: what matters now in a few words, the questions to ask next, the mic. Beside it what's next and what needs you | Mini: the card alone, with a waiting question as its one chip. Tall: the card over the rest |
+| Calendar | The day, named; List or Hours; seven day buttons and Later. A row per event with what it overlaps (one of several days is on each: All day, and Until on its last), then the day's reminders and to-dos | Hours is a taller grid on Wide and Tall |
+| Messages | The thread and its box; beside them who's writing and the quick messages as buttons. Away: the whole window, a header counting down over the thread | Mini: a row each for the names and the quick messages. Tall: both under the thread |
+| Ask | "What do you want to know?", four questions, the mic, the field. Two questions while typing. Then the conversation | Mini: the mic is beside the field. Tall: the questions in one column |
+| More | A tile for every other page with the line that says whether to open it, then Settings and Sleep, 4 × 2 | Mini: no title. Tall: 2 × 4 |
+| Briefs | The latest on a surface with its first lines; the earlier ones a row each under their day → page | Wide: rows \| the one read |
+| Markets | Holdings, Watchlist, Metrics. What the holdings are worth; a row per symbol with its line, price and what the agent says to watch → page: the day large, the holding, signals, notes, low to high | Mini: no lines in the rows. Wide: rows \| the symbol |
+| News | The lead story on a surface, its picture beside the words; the rest a row each under their section → page. The other reports are a page of their own | Mini: no pictures. Tall: the picture over the words |
+| Projects | Opens on Now (blocked and lately changed); a chip per status has the rest. A row says the one thing that matters → page: the stage or the progress, what's next, updates | Wide: rows \| the project |
+| Boards | One board at a time, a bento of 4: a tile is a name and one number, word or line. The health strip has what's worst first. A list or note too long for its tile → page | Wide: a bento of 6. Mini and Tall: of 2, without the large first tile |
+| Games | A picture each with its name and players, 3 across → the whole window, over the nav, with × and how to play | Wide: 4 across. Tall: 2 |
+| Settings | A sheet of 960 with six tabs, rows in groups; more than two choices open a page inside it | Wide: 1200. Mini and Tall: the whole window |
+| Setup | One step at a time on a glass card: join the Wi-Fi, then the code as wide as the card with one QR under it | Tall: the steps' parts in one column |
+| Voice card | A quiet line for the state, the words or the answer large, Open chat and Stop | 960 wide on Wide, else 820 or the page |
 
-```
-+--------------------------------------------------+
-| (M) Good morning   DEMO | SPY +0.3  AAPL +1.1 …   |
-| 9:41 AM                 | TODAY ───────── 11 things|
-| Thu, Oct 15 · 2 min     |  9:30 │[Standup     ] dim|
-| [⚡ Search is down     ⋮]|  9:31 │[GROK · Hourly… ]|
-| [UP NEXT · IN 18 MIN (18)]|       ● now          |
-| [Pulse review 3:30    ] |  3:30 │[Pulse review in]|
-| [! Onyx is blocked    ] |  7:00 │[Dinner with Lina]|
-+--------------------------------------------------+
-|[Home ⌂][≡][↗][▤][◫][▦][▣]  ·  [*][⚙][☾]        |
-+--------------------------------------------------+
-```
+The savers say less, larger. All drift a few pixels a minute, keep their words
+in `fontXs` or more and wrap a name rather than cut it.
 
-### Home at Tall (680 × 1156, a feed)
+| saver | On it | Elsewhere |
+|---|---|---|
+| Ambient | Clock 168, the date, what's next and then; 3 cards | Wide: 200, 4 cards. Tall: 150, 2 × 2. Mini: 104, 2 cards, no "then" |
+| Clock | Clock, date, latest brief, 5 symbols | Mini: 3 symbols |
+| Headlines | One story at a time, headline 54, clock 96 | Wide: 64. Tall: 44. Mini: 36, no takeaway |
+| Poster | A clock as wide as the page, what's next | |
+| Split | Clock \| one card, turning every 30 s | Tall: clock over the card |
+| Day line | Clock over the day as a ribbon, its names above and below it | |
+| Bento | 4 columns of tiles, the clock 2 × 2 | Tall: 2 columns |
+| Dial | The next twelve hours as arcs, 5 events named beside it | Tall and Mini: 3 events |
+| Ticker | Clock, over a band 84 tall rolling 30 px a second | Mini: 56 |
+
+### Home at Compact (1080 × 720)
 
 ```
-+------------------------------------+
-| (M) Good morning             DEMO  |
-| 9:41 AM                            |
-| Thursday, October 15 · 2 min ago   |
-| -- What stands out (turns) ---- ⋮ + |
-| -- Up next (gradient tile, ring) + |
-| -- Onyx is blocked --------------+ |
-| -- Ask 84 -----------------------+ |
-| -- Ticker tape ------------------+ |
-| TODAY ──────────────── 11 things   |
-|  7:55 │[Daily Pulse · hero …    ]  |
-|       ● now                        |
-|  9:30 │[Standup                 ]  |
-|  …                                 |
-| TOMORROW ───── Friday · 2 things   |
-| 11:00 [Investor call           ]   |
-+------------------------------------+
-|[Home ⌂][≡][↗][▤][◫][▦][▣] · [*][⚙][☾]|
-+------------------------------------+
++-------+--------------------------------------------------+
+|       | Thursday, October 15       [ Up next        (40)]|
+| Home  | 2:20                      [ Creative review min ]|
+|       |                             3:30  Pulse review   |
+| Cal.  | Needs you                  --------------------- |
+|       | [ The batch is over …   ]   4:00  1:1 with Sam   |
+| Msgs  | [ Ops asks     (Answer) ]  --------------------- |
+|       | [ Onyx is blocked    × ]   5 today, 7 tomorrow > |
+| Ask   | [ * Ask McFly       (mic)]                       |
+|       |                                                  |
+| More  | [ Brief      | Your holdings  | News            ]|
++-------+--------------------------------------------------+
 ```
 
-### Ambient saver (any size)
+### Home at Mini (768 × 372) and Tall (672 × 1148)
 
 ```
-+--------------------------------------------------+
-|  9:41 AM          (moving gradient, 30 fps)      |
-|  Thursday, October 15                            |
-|  Pulse review with the team at 3:30 pm           |
-|  Then Dinner with Lina at 7:00 pm                |
-|                                                  |
-| [Brief   ] [Markets ] [Needs you] [Daily Pulse]  |
-+--------------------------------------------------+
++------------------------------------------+   +----------------------+
+| Thu, October 15     [ Up next       (40)]|   | Thursday, October 15 |
+| 2:20                [ Creative review   ]|   | 2:20                 |
+| Needs you             3:30 Pulse review  |   | Needs you            |
+| [ The batch is over ] ------------------ |   | [ The batch is …   ] |
+| [ Ops asks (Answer) ] 4:00 1:1 with Sam  |   | [ Onyx is blocked  ] |
+| [ Onyx is blocked  ×] 12 more today    > |   | [ Up next     (40) ] |
++------------------------------------------+   |   3:30 Pulse review  |
+| Home |Calendar|Messages| Ask  |   More   |   |   13 more today    > |
++------------------------------------------+   | [ Brief            ] |
+                                               | [ Your holdings    ] |
+                                               | [ News             ] |
+                                               +----------------------+
+                                               |Home|Cal.|Msgs|Ask|More|
+                                               +----------------------+
 ```
 
 ## Motion
@@ -202,30 +257,23 @@ One grammar for movement, the same on every panel (`Theme.qml` tokens):
   there: nothing arrives from a delegate's `onCompleted`. Rings sweep in and
   lines draw on (a clip) with it.
 - **Moving.** Things that change place glide (`Theme.glide`, 480 ms,
-  `Theme.standard`): a board's tiles when the board or the tier changes, the
-  "now" dot on Home's thread, the Briefs outline on a tap, the calendar's now
-  line on each minute (twice as long). A value this display saw change in
-  the last 3 s (`changedMs`) slides in from the way it moved.
-- **Breathing.** The only loops: a status that needs a look, a blocked
-  project's edge and the now dot breathe (`Theme.breath`, 2.2 s each way); a
-  price pushed in the last 15 min sends a ring out from its newest point; the
-  News hero's picture drifts over most of a minute; the Ask button turns a
-  ring while an answer is on its way and the panel is shut. Nothing blinks.
+  `Theme.standard`): the nav's pill, a board's tiles when the board or the
+  tier changes. A value this display saw change in the last 3 s (`changedMs`)
+  slides in from the way it moved.
+- **Breathing.** The only loops on a page: Home's Up next tile drifts, a status
+  that is down breathes (`Theme.breath`, 2.2 s each way), and the nav's Ask
+  turns a ring while an answer is on its way and the assistant is shut. Nothing
+  blinks.
 - **Gating.** Loops run only while their screen is shown and the screen is
-  not idle (and News' hero only while on screen),
-  and everything (arrivals included) is off with Settings → Animated tiles.
-  Every slow loop (a status's breath, the now dot, News' hero, Setup's drift and its dots waiting for a code) keeps the
-  ambient clock (`MotionClock`, `Theme.motionFps`): an Animator steps on
-  every frame the panel draws, 60 a second for a drift of a pixel a second,
-  so a screen nobody is touching would never let the render loop sleep.
-  Animators (opacity, scale, rotation) are for motion that ends (arrivals,
-  glides, a fresh price's three rings) and for what moves only while an
-  answer is on its way (the Ask ring, the typing dots); never `Layout.*` or
-  a font size. Home's ticker tape is not ambient: it
-  glides every frame the panel draws, as a swipe does, and with Animated
-  tiles off too, since it is how the symbols past the strip get shown at
-  all. A stopped loop leaves nothing half-way: its halo is hidden, not
-  frozen.
+  not idle, and everything (arrivals included) is off with Settings →
+  Animated tiles and glows. Every slow loop (a status's breath, Setup's drift
+  and its dots waiting for a code) keeps the ambient clock (`MotionClock`,
+  `Theme.motionFps`): an Animator steps on every frame the panel draws, 60 a
+  second for a drift of a pixel a second, so a screen nobody is touching would
+  never let the render loop sleep. Animators (opacity, scale, rotation) are for
+  motion that ends (arrivals, glides) and for what moves only while an answer
+  is on its way (the Ask ring); never `Layout.*` or a font size. A stopped loop
+  leaves nothing half-way: its halo is hidden, not frozen.
 - **Software.** Without a GPU (the fallback, and the offscreen pictures in
   `screenshots.sh`) there are no arrivals or sweeps: the pages are simply
   there. Qt's software renderer also draws a Shape (a ring, a line) past a
@@ -237,10 +285,15 @@ One grammar for movement, the same on every panel (`Theme.qml` tokens):
 - **Empty**: `EmptyState`, centred in the region: an icon, a line, where the
   feed comes from and a code to scan for the mcfly.bot page that sets it up
   (`/bots`, `/agents`, `/calendars`, `/memory`). A new account sees these
-  everywhere, so they say what to do; Home's empty day has all three codes.
-- **Offline**: nothing blanks; the last rows stay and the pill shows.
-- **Overflow**: lists scroll; grids sit in a `FocusFlickable`; text elides
-  with `maximumLineCount`; only a `ChipRow` scrolls sideways.
+  everywhere, so they say what to do. Home's empty day has a chip for each of
+  the three ways to fill it, one code at a time.
+- **Codes**: a page's own code (a story, a project's link) is behind
+  "On your phone", not on the page.
+- **Offline**: nothing blanks; the last rows stay, and "Offline" shows at the
+  foot of the rail or, with a bar, in the top right corner; in away mode the
+  header says it.
+- **Overflow**: lists scroll, fading at an edge with more behind it; names
+  wrap; a second line may elide; only a `ChipRow` scrolls sideways.
 - **Idle**: `Device.idle` closes every pushed detail, the sheet, the keyboard
   and the assistant, then goes Home, so a device never wakes into a stale
   page.
@@ -252,5 +305,7 @@ display/scripts/screenshots.sh build/shots --no-build
 ```
 
 shoots every screen at 1280×800, 1920×1080, 800×480 and 720×1280 from the
-demo data. The review criteria are the collapse rules above: nothing cut
-off, no target under 64 px, no sideways scrolling but chips.
+demo data. `--busy` fills it as a real account does
+(`display/scripts/busy_feed.py`), which is where crowding shows. The review
+criteria are the rules above: one main thing, nothing cut off, nothing under
+`fontXs`, no target under 64 px, no sideways scrolling but chips.

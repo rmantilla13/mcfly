@@ -46,6 +46,7 @@ HomeGlance::HomeGlance(FeedStore *store, QObject *parent)
         connect(m_store, &FeedStore::dataChanged, this, &HomeGlance::refresh);
         connect(m_store, &FeedStore::dismissalsChanged, this, &HomeGlance::refresh);
         connect(m_store, &FeedStore::todayChanged, this, &HomeGlance::refresh);
+        connect(m_store, &FeedStore::needsChanged, this, &HomeGlance::refresh);
     }
     m_tick.setInterval(30 * 1000);
     connect(&m_tick, &QTimer::timeout, this, &HomeGlance::refresh);
@@ -60,6 +61,7 @@ void HomeGlance::refresh()
         feed.upcoming = m_store->upcoming();
         feed.projects = m_store->needsYou(); // the blocked ones not dismissed
         feed.quotes = m_store->quotes();
+        feed.needs = m_store->needs();
         feed.latestBrief = m_store->latestBrief();
         feed.news = m_store->news();
         feed.displayName = m_store->displayName();
@@ -74,7 +76,6 @@ void HomeGlance::refresh()
 QVariantMap HomeGlance::compose(const Feed &feed, const QDateTime &now)
 {
     const int hour = now.time().hour();
-    // As Home's greeting says it (HomeScreen.qml).
     QString greeting = hour < 5 ? tr("Good night") : hour < 12 ? tr("Good morning") : hour < 18 ? tr("Good afternoon") : tr("Good evening");
     if (!feed.displayName.isEmpty() && feed.displayName != QLatin1String("McFly"))
         greeting = tr("%1, %2").arg(greeting, feed.displayName);
@@ -183,11 +184,11 @@ QVariantMap HomeGlance::compose(const Feed &feed, const QDateTime &now)
     QString headline;
     if (!quiet)
         headline = tr("%1. %2.").arg(greeting, sentenceCase(joinClauses(clauses)));
-    else if (lines.isEmpty())
+    else if (lines.isEmpty() && feed.needs.isEmpty())
         headline = tr("%1. It's a quiet day so far.").arg(greeting);
     else
-        headline = tr("%1. Nothing is next, and nothing needs you.").arg(greeting);
-    if (lines.isEmpty() && quiet)
+        headline = (feed.needs.isEmpty() ? tr("%1. Nothing is next, and nothing needs you.") : tr("%1. Nothing is next.")).arg(greeting);
+    if (lines.isEmpty() && quiet && feed.needs.isEmpty())
         lines << tr("Nothing is on the calendar and nothing is waiting on you. Ask me anything.");
 
     // Then the general ones, so there are always a few to tap.

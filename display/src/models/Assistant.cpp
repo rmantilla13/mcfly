@@ -19,7 +19,7 @@ constexpr int kHistoryTurns = 10;  // earlier messages sent with a question
 
 // Suggestions: lib/suggestions.ts's rules.
 constexpr int kMaxSuggestions = 4;
-constexpr int kMaxSuggestionChars = 42; // two chips share a row (SuggestionChips)
+constexpr int kMaxSuggestionChars = 80; // the console's are shorter: here a button's words wrap
 constexpr qint64 kMinuteMs = 60 * 1000;
 constexpr qint64 kHourMs = 60 * kMinuteMs;
 constexpr double kMoverMinPct = 1;              // below this, "why is it up?" has no answer worth asking
@@ -210,14 +210,6 @@ void Assistant::setProvider(const QString &provider)
     emit providerChanged();
 }
 
-QString Assistant::effectiveProvider() const
-{
-    if (!m_provider.isEmpty())
-        return m_provider;
-    const QString platform = m_store->assistantProvider();
-    return platform.isEmpty() ? QStringLiteral("claude") : platform;
-}
-
 void Assistant::updateSuggestions()
 {
     // Every screen's list too: a screen's own question can change while the
@@ -272,7 +264,13 @@ QStringList Assistant::buildSuggestions() const
 
 QStringList Assistant::suggestionsFor(const QString &screen) const
 {
-    return m_forScreen.value(screen, m_suggestions);
+    QSet<QString> asked;
+    for (const ChatModel::Message &m : m_messages.rows())
+        if (m.role == QLatin1String("user"))
+            asked.insert(m.text.toLower());
+    QStringList out = m_forScreen.value(screen, m_suggestions);
+    out.removeIf([&asked](const QString &q) { return asked.contains(q.toLower()); });
+    return out;
 }
 
 QStringList Assistant::buildSuggestionsFor(const QString &screen, const QStringList &general) const

@@ -150,6 +150,17 @@ class TestGames : public QObject
         }
         return nullptr;
     }
+    // The visible label under `root` that says `text`.
+    static QQuickItem *labelled(QQuickItem *root, const QString &text)
+    {
+        QList<QQuickItem *> items = root->childItems();
+        for (qsizetype i = 0; i < items.size(); ++i) {
+            if (items[i]->isVisible() && items[i]->property("text").toString() == text)
+                return items[i];
+            items << items[i]->childItems();
+        }
+        return nullptr;
+    }
     // A click in the middle of the item named `name`.
     void tap(QQuickItem *root, const QString &name)
     {
@@ -594,17 +605,20 @@ private slots:
                 nav.reset(qobject_cast<QQuickItem *>(component.create()));
                 QVERIFY(nav);
                 nav->setParentItem(m_window->contentItem());
-                nav->setPosition(QPointF(0, 480 - 76));
-                nav->setSize(QSizeF(800, 76));
             }
             QScopedPointer<QQuickItem> screen(create(QStringLiteral("qml/screens/GamesScreen.qml"), panel.window));
             QVERIFY(screen);
             eval(screen.get(), QStringLiteral("Theme.tier = '%1'; Theme.shortSide = %2")
                                    .arg(QLatin1String(panel.tier)).arg(panel.shortSide));
             theme = eval(screen.get(), QStringLiteral("Theme")).value<QObject *>();
+            const int navHeight = eval(screen.get(), QStringLiteral("Theme.navHeight")).toInt();
+            if (bar) {
+                nav->setPosition(QPointF(0, panel.window.height() - navHeight));
+                nav->setSize(QSizeF(panel.window.width(), navHeight));
+            }
             // The screen is what Main leaves it: the window less the nav.
             screen->setSize(QSizeF(panel.window.width() - eval(screen.get(), QStringLiteral("Theme.navWidth")).toInt(),
-                                   panel.window.height() - eval(screen.get(), QStringLiteral("Theme.navHeight")).toInt()));
+                                   panel.window.height() - navHeight));
             const QString where = QLatin1String(panel.tier);
             QVERIFY(QMetaObject::invokeMethod(screen.get(), "open", Q_ARG(QVariant, 0)));
             QTRY_VERIFY(eval(screen.get(), QStringLiteral("game !== null")).toBool());
@@ -655,22 +669,122 @@ private slots:
         theme->setProperty("shortSide", 800);
     }
 
-    void fourInARowFitsEveryPanel()
+    // The list names every game whole and says how many can play; the card
+    // behind (i) says what the game is, and its Play button is on the panel.
+    void listAndHowToFitEveryPanel()
     {
-        struct Panel { const char *tier; QSize page; int shortSide; };
+        struct Panel { const char *tier; QSize window; int shortSide; int columns; };
         const Panel panels[] = {
-            {"mini", {800, 480 - 76}, 480},     // the bottom nav bar
-            {"tall", {720, 1280 - 84}, 720},
-            {"compact", {1280 - 100, 800}, 800}, // the rail
-            {"wide", {1920 - 124, 1080}, 1080},
+            {"mini", {800, 480}, 480, 3},
+            {"tall", {720, 1280}, 720, 2},
+            {"compact", {1280, 800}, 800, 3},
+            {"wide", {1920, 1080}, 1080, 4},
         };
         QObject *theme = nullptr;
         for (const Panel &panel : panels) {
-            QScopedPointer<QQuickItem> screen(create(QStringLiteral("qml/screens/GamesScreen.qml"), panel.page));
+            QScopedPointer<QQuickItem> screen(create(QStringLiteral("qml/screens/GamesScreen.qml"), panel.window));
             QVERIFY(screen);
             eval(screen.get(), QStringLiteral("Theme.tier = '%1'; Theme.shortSide = %2")
                                    .arg(QLatin1String(panel.tier)).arg(panel.shortSide));
             theme = eval(screen.get(), QStringLiteral("Theme")).value<QObject *>();
+            screen->setSize(QSizeF(panel.window.width() - eval(screen.get(), QStringLiteral("Theme.navWidth")).toInt(),
+                                   panel.window.height() - eval(screen.get(), QStringLiteral("Theme.navHeight")).toInt()));
+            QCOMPARE(eval(screen.get(), QStringLiteral("cards.columns")).toInt(), panel.columns);
+            QTest::qWait(30);
+            const int fontXs = eval(screen.get(), QStringLiteral("Theme.fontXs")).toInt();
+            const int count = eval(screen.get(), QStringLiteral("catalog.length")).toInt();
+            for (int i = 0; i < count; ++i) {
+                const QString title = eval(screen.get(), QStringLiteral("catalog[%1].title").arg(i)).toString();
+                const QString players = eval(screen.get(), QStringLiteral("catalog[%1].players").arg(i)).toString();
+                const QString tagline = eval(screen.get(), QStringLiteral("catalog[%1].tagline").arg(i)).toString();
+                const QString where = QLatin1String(panel.tier) + QLatin1Char(' ') + title;
+                QQuickItem *card = find(screen.get(), QStringLiteral("card:") + title);
+                QVERIFY2(card, qPrintable(where));
+                for (const QString &text : {title, players}) {
+                    QQuickItem *label = labelled(card, text);
+                    QVERIFY2(label, qPrintable(where + QStringLiteral(": ") + text));
+                    QCOMPARE(label->property("lineCount").toInt(), 1);
+                    QVERIFY2(!label->property("truncated").toBool(), qPrintable(where));
+                    QVERIFY2(eval(label, QStringLiteral("font.pixelSize")).toInt() >= fontXs, qPrintable(where));
+                    QVERIFY2(label->mapRectToItem(card, label->boundingRect()).bottom() <= card->height() + 1, qPrintable(where));
+                }
+                QVERIFY(QMetaObject::invokeMethod(screen.get(), "open", Q_ARG(QVariant, i)));
+                screen->setProperty("howToOpen", true);
+                auto *rules = eval(screen.get(), QStringLiteral("rules")).value<QQuickItem *>();
+                QTRY_VERIFY2(labelled(rules, tagline), qPrintable(where)); // it fades in
+                QQuickItem *play = find(rules, QStringLiteral("game:play"));
+                QVERIFY(play);
+                QVERIFY2(play->mapRectToItem(rules, play->boundingRect()).bottom() <= rules->height() + 1, qPrintable(where));
+                QMetaObject::invokeMethod(play, "clicked");
+                QVERIFY(!screen->property("howToOpen").toBool());
+                QMetaObject::invokeMethod(screen.get(), "close");
+            }
+        }
+        QVERIFY(theme);
+        theme->setProperty("tier", QStringLiteral("compact"));
+        theme->setProperty("shortSide", 800);
+    }
+
+    // The scores and New game stay on 2048's ground, off its board, with
+    // five digits of score.
+    void game2048FitsEveryPanel()
+    {
+        QScopedPointer<QQuickItem> game(create(QStringLiteral("qml/games/Game2048.qml"), {768, 372}));
+        QVERIFY(game);
+        game->setProperty("score", 88888);
+        game->setProperty("best", 88888);
+        for (const QSize size : stages()) {
+            game->setSize(size);
+            QTest::qWait(20);
+            const QString where = QStringLiteral("%1x%2").arg(size.width()).arg(size.height());
+            auto *board = eval(game.get(), QStringLiteral("board")).value<QQuickItem *>();
+            const QRectF b = board->mapRectToItem(game.get(), board->boundingRect());
+            const QRectF ground = game->boundingRect();
+            QVERIFY2(ground.contains(b) && b.width() >= 4 * 64, qPrintable(where));
+            for (const char *id : {"scores", "newGame"}) {
+                auto *item = eval(game.get(), QLatin1String(id)).value<QQuickItem *>();
+                QVERIFY2(item, id);
+                const QRectF r = item->mapRectToItem(game.get(), item->boundingRect());
+                QVERIFY2(ground.contains(r) && !r.intersects(b), qPrintable(where + QLatin1Char(' ') + QLatin1String(id)));
+            }
+        }
+    }
+
+    // McFly's switches and the score fit on the stage beside the board or over it.
+    void ticTacToeFitsEveryPanel()
+    {
+        QScopedPointer<QQuickItem> game(create(QStringLiteral("qml/games/TicTacToe.qml"), {768, 372}));
+        QVERIFY(game);
+        game->setProperty("vsComputer", true);
+        for (const QSize size : stages()) {
+            game->setSize(size);
+            QTest::qWait(20);
+            const QString where = QStringLiteral("%1x%2").arg(size.width()).arg(size.height());
+            QVERIFY2(eval(game.get(), QStringLiteral("header.implicitWidth <= header.width + 0.5")).toBool(), qPrintable(where));
+            QVERIFY2(eval(game.get(), QStringLiteral("status.y + status.height <= newRoundButton.y")).toBool(), qPrintable(where));
+            QVERIFY2(eval(game.get(), QStringLiteral("board.cell")).toReal() >= 64, qPrintable(where));
+        }
+    }
+
+    void fourInARowFitsEveryPanel()
+    {
+        struct Panel { const char *tier; QSize window; int shortSide; };
+        const Panel panels[] = {
+            {"mini", {800, 480}, 480},
+            {"tall", {720, 1280}, 720},
+            {"compact", {1280, 800}, 800},
+            {"wide", {1920, 1080}, 1080},
+        };
+        QObject *theme = nullptr;
+        for (const Panel &panel : panels) {
+            QScopedPointer<QQuickItem> screen(create(QStringLiteral("qml/screens/GamesScreen.qml"), panel.window));
+            QVERIFY(screen);
+            eval(screen.get(), QStringLiteral("Theme.tier = '%1'; Theme.shortSide = %2")
+                                   .arg(QLatin1String(panel.tier)).arg(panel.shortSide));
+            theme = eval(screen.get(), QStringLiteral("Theme")).value<QObject *>();
+            // What the rail or the bar leaves of the window.
+            screen->setSize(QSizeF(panel.window.width() - eval(screen.get(), QStringLiteral("Theme.navWidth")).toInt(),
+                                   panel.window.height() - eval(screen.get(), QStringLiteral("Theme.navHeight")).toInt()));
             const int index = eval(screen.get(), QStringLiteral("catalog.findIndex(g => g.source.endsWith('FourInARow.qml'))")).toInt();
             QVERIFY(index >= 0);
             QVERIFY(QMetaObject::invokeMethod(screen.get(), "open", Q_ARG(QVariant, index)));

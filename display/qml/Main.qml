@@ -15,7 +15,7 @@ ApplicationWindow {
     color: Theme.background
     font.family: Theme.fontFamily
 
-    readonly property var screenNames: ["home", "briefs", "markets", "news", "projects", "boards", "calendar", "games", "messages"]
+    readonly property var screenNames: ["home", "briefs", "markets", "news", "projects", "boards", "calendar", "games", "messages", "more"]
     readonly property int messagesScreen: 8
     property int currentScreen: Math.max(0, screenNames.indexOf(startScreen))
     readonly property real keyboardHeight: keyboard.item ? keyboard.item.visibleHeight : 0
@@ -89,8 +89,23 @@ ApplicationWindow {
         markets.closeDetail()
         news.closeStory()
         projects.closeDetail()
+        dashboards.closeDetail()
         calendar.closeDetail()
         games.closeDetail()
+    }
+    // A page from Home or More, as it begins and not as it was left; from a row of
+    // Home, at the day, the board or the metric the row is about.
+    function openPage(index, row) {
+        closeDetails()
+        dashboards.openBoard(row && row.board >= 0 ? row.board : 0)
+        currentScreen = index
+        if (row && row.day) {
+            calendar.pick(row.day === Store.today ? "" : row.day)
+            calendar.settle(row.id)
+        } else if (row && row.segment === "metrics") {
+            markets.filter = "metrics"
+            markets.pick(row.itemId)
+        }
     }
 
     // The frame and the size, from the window (docs/LAYOUTS.md).
@@ -107,6 +122,8 @@ ApplicationWindow {
             Device.sleepNow()
         else if (startScreen === "ask")
             assistant.open = true
+        else if (startScreen === "question")
+            answering = true
         else if (startScreen === "settings")
             settings.open()
         else if (startScreen.startsWith("settings/"))
@@ -124,6 +141,7 @@ ApplicationWindow {
             if (Device.idle) {
                 window.dismissKeyboard()
                 assistant.open = false
+                window.answering = false
                 window.closeDetails()
                 // Away mode: whoever wakes the screen finds Messages.
                 window.currentScreen = Messages.away ? window.messagesScreen : 0
@@ -139,6 +157,7 @@ ApplicationWindow {
         function onModeChanged() {
             if (Store.mode === "pairing") {
                 assistant.open = false
+                window.answering = false
                 quick.dismiss(true)
                 settings.close()
             }
@@ -201,6 +220,7 @@ ApplicationWindow {
             return
         dismissKeyboard()
         assistant.open = false
+        answering = false
         settings.close()
         quick.dismiss(true)
         closeDetails()
@@ -225,8 +245,10 @@ ApplicationWindow {
         width: window.navBar ? window.width : Theme.navWidth
         height: window.navBar ? Theme.navHeight : window.height
         currentIndex: window.currentScreen
-        // Replies from the person not yet seen, on Messages.
-        badges: ({ 8: Messages.unread })
+        asking: assistant.open
+        // What agents are waiting for an answer to, on Home; replies from the
+        // person not yet seen, on Messages.
+        badges: ({ 0: Store.asks.length, 8: Messages.unread })
         // McFly is working on an answer nobody is watching (the panel is shut).
         thinking: AI.busy && !assistant.open
         onSelected: index => {
@@ -236,8 +258,9 @@ ApplicationWindow {
                 window.closeDetails() // the item tapped again: back to its list
             window.currentScreen = index
         }
-        onSettingsRequested: { window.dismissKeyboard(); settings.open() }
-        onAskRequested: { assistant.open = true; assistant.focusInput() }
+        // The keyboard waits for a tap on the field: most of the time it's a
+        // question from the list, or the mic.
+        onAskRequested: { window.dismissKeyboard(); assistant.open = true }
     }
 
     // The pages: right of the rail, or above the bar.
@@ -255,7 +278,7 @@ ApplicationWindow {
                 anchors.fill: parent
                 shown: window.currentScreen === 0 && !assistant.open
                 isCurrent: window.currentScreen === 0
-                onOpenScreen: index => window.currentScreen = index
+                onOpenScreen: (index, row) => window.openPage(index, row)
                 onOpenAssistant: question => {
                     assistant.open = true
                     // A question Home offered (a chip, an insight), not one
@@ -269,6 +292,7 @@ ApplicationWindow {
                     assistant.open = true // no voice service: type instead
                     assistant.focusInput()
                 }
+                onOpenAsk: window.answering = true
             }
         }
         Page {
@@ -289,7 +313,7 @@ ApplicationWindow {
         }
         Page {
             anchors.fill: parent; index: 5; current: window.currentScreen
-            DashboardsScreen { anchors.fill: parent; shown: window.currentScreen === 5 && !assistant.open; isCurrent: window.currentScreen === 5 }
+            DashboardsScreen { id: dashboards; anchors.fill: parent; shown: window.currentScreen === 5 && !assistant.open; isCurrent: window.currentScreen === 5 }
         }
         Page {
             anchors.fill: parent; index: 6; current: window.currentScreen
@@ -309,6 +333,16 @@ ApplicationWindow {
                 // The keyboard rises over the bar: only what shows above it
                 // counts (away, there's no bar).
                 keyboardHeight: window.awayFocus ? window.keyboardHeight : Math.max(0, window.keyboardHeight - Theme.navHeight)
+            }
+        }
+        Page {
+            anchors.fill: parent; index: 9; current: window.currentScreen
+            MoreScreen {
+                anchors.fill: parent
+                shown: window.currentScreen === 9 && !assistant.open
+                isCurrent: window.currentScreen === 9
+                onOpenScreen: index => window.openPage(index, null)
+                onOpenSettings: settings.open()
             }
         }
     }
@@ -360,14 +394,18 @@ ApplicationWindow {
         source: "components/KeyboardPanel.qml"
     }
 
+    // Notes (the toast, Undo) go at the top where the foot of the window is
+    // taken: the wake-word card, or a field to type in.
+    readonly property bool notesOnTop: quick.shown || assistant.open || currentScreen === messagesScreen
+
     // Toasts from the store (connected, errors, ...). The Layer is just the
     // point at the top centre of the pill, so it takes no taps.
     Layer {
         id: toast
         z: 3
         x: Math.round(window.width / 2)
-        // Above the keyboard, or the bar, whichever is up.
-        y: quick.shown ? 48 : window.height - Math.max(window.keyboardHeight, Theme.navHeight) - pill.height - 48
+        // Clear of Undo, when that is up.
+        y: undoBar.y + (undoBar.visible ? (window.notesOnTop ? 1 : -1) * (pill.height + 16) : 0)
         width: 0
         height: 0
         opacity: 0
@@ -411,11 +449,18 @@ ApplicationWindow {
         width: Math.min(undoRow.implicitWidth + 44, window.width - 32)
         height: 72
         x: Math.round((window.width - width) / 2)
-        y: quick.shown ? 48 : window.height - Math.max(window.keyboardHeight, Theme.navHeight) - height - 48
+        // Above the keyboard, or the bar, whichever is up.
+        y: window.notesOnTop ? 48 : askCard.shown ? window.height - height - 16 : window.height - Math.max(window.keyboardHeight, Theme.navHeight) - height - 48
         opacity: undoBar.pending.id ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.quick } }
-        Rectangle { anchors.fill: parent; radius: height / 2; color: Theme.text }
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: Theme.text
+            // The bar keeps its taps: the page under it takes none of them.
+            TapHandler { gesturePolicy: TapHandler.WithinBounds }
+        }
         RowLayout {
             id: undoRow
             anchors.centerIn: parent
@@ -424,7 +469,7 @@ ApplicationWindow {
                 Layout.maximumWidth: window.width - 240
                 text: undoBar.answering ? (undoBar.pending.agentName ? qsTr("Told %1: %2").arg(undoBar.pending.agentName).arg(undoBar.pending.choice)
                                                                     : qsTr("Answered: %1").arg(undoBar.pending.choice))
-                      : undoBar.pending.label ? qsTr("Dismissed %1").arg(undoBar.pending.label) : qsTr("Dismissed")
+                      : undoBar.pending.label ? qsTr("Dismissed: %1").arg(undoBar.pending.label) : qsTr("Dismissed")
                 color: Theme.background
                 font.pixelSize: Theme.fontMd - 2
                 elide: Text.ElideRight
@@ -447,44 +492,111 @@ ApplicationWindow {
                     font.pixelSize: Theme.fontMd - 2
                     font.weight: Font.DemiBold
                 }
-                TapHandler { onTapped: undoBar.answering ? Store.undoAnswer() : Store.undoDismiss() }
+                TapHandler {
+                    gesturePolicy: TapHandler.WithinBounds
+                    onTapped: undoBar.answering ? Store.undoAnswer() : Store.undoDismiss()
+                }
             }
         }
     }
 
-    // A question an agent is waiting on (Store.asks): a card at the top,
-    // under the screen saver, while nothing else has the screen (setup, the
-    // assistant, a game). Its × puts that one off for half an hour; a new
-    // question shows straight away. Covered, it is left out of the frames as
-    // the nav and the pages are.
-    property var asksPutOff: ({}) // id → until (ms)
-    property double askClock: Date.now()
-    Timer { interval: 60 * 1000; repeat: true; running: Object.keys(window.asksPutOff).length > 0; onTriggered: window.askClock = Date.now() }
+    // Answering an agent's question (Store.asks): the card in the middle of a
+    // dimmed page, opened from Home's row or the banner. A tap beside it, or
+    // ×, leaves the question on Home. With the last one answered it goes.
+    property bool answering: false
+    property string askFirst: "" // the banner's, when it was opened from there
+    onAnsweringChanged: if (!answering) askFirst = ""
+    // Not where whoever has the screen isn't who the agent asked, or is busy.
+    readonly property bool canAsk: !window.inSetup && !window.awayFocus && !assistant.open && window.currentScreen !== window.messagesScreen
+                                   && !(window.currentScreen === 7 && games.openIndex >= 0)
     Item {
         id: askLayer
-        z: 3
-        // Over the page, beside the nav rail (a bar takes no width).
-        readonly property int room: window.width - Theme.navWidth
-        x: window.width - room + Math.round((room - width) / 2)
-        y: Theme.mini ? 16 : 32
-        width: Math.min(room - 2 * Theme.pageMargin, Theme.wide ? 820 : 680)
-        height: askCard.implicitHeight
-        visible: askCard.opacity > 0
+        z: 2
+        anchors.fill: parent
         opacity: window.covered ? 0 : 1
+        visible: askCard.opacity > 0
+        Rectangle { anchors.fill: parent; color: "black"; opacity: askCard.shown ? 0.62 : 0; Behavior on opacity { NumberAnimation { duration: Theme.smooth } } }
+        MouseArea { anchors.fill: parent; enabled: askCard.shown; onClicked: if (!askCard.settling) window.answering = false }
         AskCard {
             id: askCard
             objectName: "askCard"
-            anchors.fill: parent
-            // Not over a game, nor on Messages, where whoever is writing isn't who the agent asked.
-            asks: window.inSetup || assistant.open || (window.currentScreen === 7 && games.openIndex >= 0)
-                  || window.currentScreen === window.messagesScreen ? []
-                  : Store.asks.filter(a => !(window.asksPutOff[a.id] > window.askClock))
-            onLater: id => {
-                const putOff = Object.assign({}, window.asksPutOff)
-                window.askClock = Date.now()
-                putOff[id] = window.askClock + 30 * 60 * 1000
-                window.asksPutOff = putOff
+            // Over the undo bar's place at the foot, there or not, so it never moves under a finger.
+            readonly property real room: parent.height - undoBar.height - 16
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.round((room - height) / 2)
+            width: Math.min(parent.width - 2 * Theme.pageMargin, Theme.wide ? 960 : 820)
+            height: implicitHeight
+            maxHeight: room - 2 * (Theme.mini ? 16 : 40)
+            asks: !window.answering || !window.canAsk ? []
+                  : Store.asks.filter(a => a.id === window.askFirst).concat(Store.asks.filter(a => a.id !== window.askFirst))
+            onClosed: window.answering = false
+        }
+    }
+    // A new one, while another page is up: a line at the top for a moment,
+    // then only the count on the nav's Home. It never wakes the screen or
+    // speaks, and gives way to a reminder or a message.
+    // The ids it has seen; null until the first data, whose questions aren't new.
+    property var knownAsks: null
+    onCanAskChanged: if (!canAsk) answering = false
+    Connections {
+        target: Store
+        function onDataChanged() {
+            if (window.knownAsks === null)
+                window.knownAsks = Store.asks.map(a => a.id)
+        }
+        function onAsksChanged() {
+            if (Store.asks.length === 0)
+                window.answering = false
+            if (window.knownAsks === null)
+                return
+            const fresh = Store.asks.filter(a => !window.knownAsks.includes(a.id))
+            window.knownAsks = Store.asks.map(a => a.id)
+            if (fresh.length > 0 && window.canAsk && !window.answering && window.currentScreen !== 0 && !Device.idle
+                && !reminderCard.shown && !messageCard.shown && !settings.visible)
+                askBanner.show(fresh[0])
+            else if (askBanner.shown && !window.knownAsks.includes(askBanner.ask.id))
+                askBanner.shown = false // answered elsewhere
+        }
+    }
+    Item {
+        z: 2
+        x: Theme.navWidth + Math.round((window.width - Theme.navWidth - width) / 2)
+        y: Theme.mini ? 12 : 24
+        width: Math.min(window.width - Theme.navWidth - 2 * Theme.pageMargin, 820)
+        height: askBanner.implicitHeight
+        opacity: window.covered ? 0 : 1
+        visible: askBanner.opacity > 0
+        NoticeCard {
+            id: askBanner
+            property var ask: ({})
+            function show(a) {
+                ask = a
+                shown = true
+                askBannerTimer.restart()
             }
+            anchors.fill: parent
+            beside: true
+            icon: "chat"
+            tint: ask.agentColor || Theme.accent
+            heading: ask.agentName ? qsTr("%1 asks").arg(ask.agentName) : qsTr("A question for you")
+            title: ask.question || ""
+            titleSize: Theme.mini ? Theme.fontSm : Theme.fontMd - 2
+            titleLines: Theme.mini ? 2 : 4
+            onClosed: shown = false
+            Timer { id: askBannerTimer; interval: 12000; onTriggered: askBanner.shown = false }
+            PillButton {
+                text: qsTr("Answer")
+                onClicked: {
+                    askBanner.shown = false
+                    window.askFirst = askBanner.ask.id
+                    window.answering = true
+                }
+            }
+        }
+        Connections {
+            target: window
+            function onCurrentScreenChanged() { askBanner.shown = false }
+            function onCanAskChanged() { if (!window.canAsk) askBanner.shown = false }
         }
     }
 
@@ -521,7 +633,7 @@ ApplicationWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Theme.mini ? 20 : 44
-            width: Math.min(awayHintRow.implicitWidth + 56, parent.width - 32)
+            width: awayHintRow.width + 56
             height: Theme.mini ? 60 : 76
             radius: height / 2
             color: Qt.rgba(0, 0, 0, 0.5)
@@ -537,7 +649,7 @@ ApplicationWindow {
                     font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
-                    width: Math.min(implicitWidth, awayHintRow.parent.width - 56 - 42)
+                    width: Math.min(implicitWidth, window.width - 32 - 56 - 42)
                 }
             }
         }
@@ -559,43 +671,38 @@ ApplicationWindow {
         }
     }
 
-    // A reminder whose time has come (Store.reminderDue): a card at the top,
-    // over everything but the sleep cover, read out once. It wakes the
-    // screen, as the wake word does: the person asked to be told.
+    // A reminder whose time has come (Store.reminderDue) and a reply from the
+    // person (Messages.arrived): cards at the top, one under the other, over
+    // everything but the sleep cover, each read out once. A reminder wakes the
+    // screen, as the wake word does: the person asked to be told. A reply
+    // wakes it unless the screen is asleep: then it waits under the cover,
+    // silent, for whoever touches the screen next. On Messages, the thread
+    // shows it already.
     Layer {
         z: 5
         x: Math.round((window.width - width) / 2)
-        y: Theme.mini ? 16 : 32
-        width: Math.min(window.width - 2 * Theme.pageMargin, Theme.wide ? 760 : 640)
-        height: reminderCard.implicitHeight
-        visible: reminderCard.opacity > 0
-        ReminderCard {
-            id: reminderCard
-            anchors.fill: parent
-        }
-    }
-    // A reply from the person (Messages.arrived): a card at the top, over
-    // everything but the sleep cover, read out once, as a reminder is. It
-    // wakes the screen unless the screen is asleep: then it waits under the
-    // cover, silent, for whoever touches the screen next. On Messages, the
-    // thread shows it already.
-    Layer {
-        z: 5
-        x: Math.round((window.width - width) / 2)
-        y: (Theme.mini ? 16 : 32) + (reminderCard.shown ? reminderCard.height + 16 : 0)
-        width: Math.min(window.width - 2 * Theme.pageMargin, Theme.wide ? 760 : 640)
-        height: messageCard.implicitHeight
-        visible: messageCard.opacity > 0
-        MessageCard {
-            id: messageCard
-            anchors.fill: parent
-            onReply: {
-                messageCard.dismiss()
-                assistant.open = false
-                settings.close()
-                quick.dismiss(true)
-                window.closeDetails()
-                window.currentScreen = window.messagesScreen
+        y: Theme.mini ? 12 : 24
+        width: Math.min(window.width - 2 * Theme.pageMargin, 820)
+        height: notices.implicitHeight
+        visible: reminderCard.opacity > 0 || messageCard.opacity > 0
+        onVisibleChanged: if (visible) askBanner.shown = false
+        Column {
+            id: notices
+            width: parent.width
+            spacing: 16
+            ReminderCard { id: reminderCard; width: parent.width; height: implicitHeight }
+            MessageCard {
+                id: messageCard
+                width: parent.width
+                height: implicitHeight
+                onReply: {
+                    messageCard.dismiss()
+                    assistant.open = false
+                    settings.close()
+                    quick.dismiss(true)
+                    window.closeDetails()
+                    window.currentScreen = window.messagesScreen
+                }
             }
         }
     }
@@ -859,24 +966,23 @@ ApplicationWindow {
         }
     }
 
-    // Offline indicator: top right beside the rail, top centre over a bar
-    // (so it never sits on a header's second-row controls).
+    // Offline: at the foot of the rail or, with a bar, in the top right corner,
+    // clear of a page's title.
     Rectangle {
-        anchors.top: parent.top
-        anchors.right: window.navBar ? undefined : parent.right
-        anchors.horizontalCenter: window.navBar ? parent.horizontalCenter : undefined
-        anchors.margins: 16
-        visible: Store.mode === "live" && !Store.online
+        x: window.navBar ? window.width - width - 8 : Math.round((Theme.navWidth - width) / 2)
+        y: window.navBar ? 6 : window.height - height - 12
+        visible: Store.mode === "live" && !Store.online && !window.covered && !window.awayFocus
         color: Theme.warning
-        radius: 12
-        width: offlineLabel.implicitWidth + 32
-        height: 44
+        radius: height / 2
+        width: offlineLabel.implicitWidth + 24
+        height: offlineLabel.implicitHeight + 10
         Label {
             id: offlineLabel
             anchors.centerIn: parent
-            text: qsTr("Offline — reconnecting…")
+            text: qsTr("Offline")
             color: "#1D1E22"
             font.pixelSize: Theme.fontXs
+            font.weight: Font.DemiBold
         }
     }
 }

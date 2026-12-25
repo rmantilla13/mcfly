@@ -32,7 +32,7 @@
 # For aplay, an ALSA device from `aplay -L`, e.g. "default:CARD=vc4hdmi0" for
 # the Pi 5's HDMI0 port (the panel's speakers). For sounddevice, an index or
 # name. Empty plays on the screen: the display user's PipeWire sink when that
-# session is up (so the gear menu's speaker switch and volume apply), else
+# session is up (so the screen's speaker switch and volume apply), else
 # HDMI0's card (vc4hdmi0), because a USB mic can take card 0 at boot. Set this
 # to play anywhere else.
 #output_device = ""

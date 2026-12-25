@@ -3,17 +3,18 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import McFly
 
-// A list and the thing picked from it. On the paned tiers (Wide, Compact)
-// the detail is a pane beside the master; on Mini and Tall it is a page
-// pushed over the master with a back arrow, cross-fading like a Page.
+// A list and the thing picked from it. The list has the page to itself and a
+// tap opens the detail as a page over it, with a back arrow, cross-fading like
+// a Page. Only Wide, a TV or a monitor, has room to keep both up side by side.
 //
 //   MasterDetail {
 //       anchors.fill: parent              // the whole screen; it applies the page margin
 //       master: ColumnLayout { ... }      // the list, with its ScreenHeader
-//       detail: Rectangle { ... }         // the reader, tile or history
+//       detailTitle: …; detailSubtitle: …; detailControls: PillButton { ... }
+//       detail: RowList { ... }           // what is under that header
 //       hasDetail: !!current.id           // nothing picked: the pane hides
-//       onOpen -> md.open()               // a tap on a row (no-op while paned)
 //   }
+//   ... md.open()                         // a tap on a row (no-op on Wide)
 Item {
     id: md
     property alias master: masterHolder.data
@@ -21,18 +22,19 @@ Item {
     // Something to show on the detail side (otherwise the pane stays hidden
     // and the master takes the room).
     property bool hasDetail: true
-    // The detail is pushed over the master (Mini and Tall only).
+    // The detail is pushed over the master (not on Wide).
     property bool detailOpen: false
-    // Title beside the back arrow on the pushed page.
+    // The detail's header: its title, the line under it, its controls.
     property string detailTitle: ""
     property string detailSubtitle: ""
+    property alias detailControls: detailHeader.controls
     // The pane's width when the detail is the fixed side...
-    property int paneWidth: Theme.paneWidth
+    property int paneWidth: 720
     // ...or the master's when the list is (Briefs: list fixed, reader fills).
     property bool masterFixed: false
-    property int masterWidth: Theme.listWidth
+    property int masterWidth: 520
 
-    readonly property bool paned: Theme.paned
+    readonly property bool paned: Theme.wide
     readonly property bool pushed: !paned && detailOpen && hasDetail
     signal closed()
 
@@ -42,14 +44,15 @@ Item {
     function closeDetail() { if (detailOpen) back() }
     onHasDetailChanged: if (!hasDetail) detailOpen = false
 
-    // ---- Paned
+    // Wide only: the gap between the two sides, a hairline down its middle.
+    readonly property int gutter: 2 * Theme.spacing
+    readonly property int paneSpace: masterFixed ? Math.max(0, width - 2 * Theme.pageMargin - gutter - masterWidth) : paneWidth
+
     Item {
         id: masterHolder
         anchors.fill: parent
         anchors.margins: Theme.pageMargin
-        anchors.rightMargin: md.paned && md.hasDetail
-                             ? Theme.pageMargin + Theme.spacing + (md.masterFixed ? Math.max(0, md.width - 2 * Theme.pageMargin - Theme.spacing - md.masterWidth) : md.paneWidth)
-                             : Theme.pageMargin
+        anchors.rightMargin: Theme.pageMargin + (md.paned && md.hasDetail ? md.gutter + md.paneSpace : 0)
     }
     Item {
         id: paneSlot
@@ -58,66 +61,31 @@ Item {
         anchors.bottom: parent.bottom
         anchors.right: parent.right
         anchors.margins: Theme.pageMargin
-        width: md.masterFixed ? Math.max(0, md.width - 2 * Theme.pageMargin - Theme.spacing - md.masterWidth) : md.paneWidth
+        width: md.paneSpace
+        Rectangle { x: -md.gutter / 2; width: 1; height: parent.height; color: Theme.divider }
+    }
+    PushedPage {
+        open: md.pushed
+        Item { id: pushedSlot; anchors.fill: parent }
     }
 
-    // ---- Pushed
-    Rectangle {
-        id: pushedPage
+    // The detail under its header, in the pane or on the pushed page.
+    ColumnLayout {
+        parent: md.paned ? paneSlot : pushedSlot
         anchors.fill: parent
-        color: Theme.background
-        visible: opacity > 0.001
-        opacity: md.pushed ? 1 : 0
-        enabled: md.pushed
-        Behavior on opacity { NumberAnimation { duration: Theme.smooth; easing.type: Easing.OutCubic } }
-        transform: Translate {
-            y: md.pushed ? 0 : 24
-            Behavior on y { NumberAnimation { duration: Theme.smooth; easing.type: Easing.OutCubic } }
+        spacing: Theme.spacing
+        ScreenHeader {
+            id: detailHeader
+            Layout.fillWidth: true
+            title: md.detailTitle
+            subtitle: md.detailSubtitle
+            backVisible: !md.paned
+            onBack: md.back()
         }
-        MouseArea { anchors.fill: parent } // nothing underneath takes the tap
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.pageMargin
-            spacing: 12
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-                IconButton { icon: "left"; fill: Theme.surface; onClicked: md.back() }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    Label {
-                        Layout.fillWidth: true
-                        visible: text.length > 0
-                        text: md.detailTitle
-                        color: Theme.text
-                        font.pixelSize: Theme.fontMd
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        visible: text.length > 0
-                        text: md.detailSubtitle
-                        color: Theme.textMuted
-                        font.pixelSize: Theme.fontXs
-                        elide: Text.ElideRight
-                    }
-                }
-            }
-            Item {
-                id: pushedBody
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-            }
+        Item {
+            id: detailHolder
+            Layout.fillWidth: true
+            Layout.fillHeight: true
         }
-    }
-
-    // The detail lives in the pane, or on the pushed page.
-    Item {
-        id: detailHolder
-        parent: md.paned ? paneSlot : pushedBody
-        anchors.fill: parent
     }
 }

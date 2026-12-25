@@ -47,12 +47,12 @@ converts.
 - If the mic goes quiet without being unplugged, the service closes it and
   opens it again: listening is back a few seconds after the last audio
   (see [When the mic goes quiet](#when-the-mic-goes-quiet)).
-- To see which mic it found, tap the gear: **About → Microphone** shows the
-  mic's name, or **Not found** in red when the service is running without
-  one.
+- To see which mic it found, open **More → Settings → Voice** on the screen:
+  under Status, **Microphone** shows the mic's name, or **Not found** in red
+  when the service is running without one.
 - Replies play through the panel's speakers. With the display user's
   PipeWire session up (the display installer starts it at boot), that is the
-  same output the gear menu calls **Screen speakers**: off stays silent, and
+  same output the settings call **Screen speakers**: off stays silent, and
   **Volume** is how loud a reply is. The service does not open HDMI on its
   own in that case, so a reply cannot keep the panel hissing. Without
   PipeWire it falls back to ALSA card `vc4hdmi0` (HDMI0, next to USB-C
@@ -231,7 +231,7 @@ Every question asked out loud gets a spoken answer: the wake word, the mic
 on Home (which opens the same voice card) and the mic in the assistant
 panel (which asks for the same short, spoken answer, and shows it in the
 chat). Typed questions are answered in the chat only. Two switches in the
-display's settings sheet (gear → Settings → Voice) govern this: **Spoken
+display's settings (More → Settings → Voice) govern this: **Spoken
 replies** (off: answers only appear on screen, and nothing follows up) and
 **Follow-up questions** (off: one question, one answer, and the card closes
 6 s after it). The second is the display's own choice and isn't synced to
@@ -262,7 +262,7 @@ one choice for the account, and picking it anywhere changes it everywhere.
 
 | Picked on | Goes to | The others follow |
 |---|---|---|
-| The display (gear → Settings) | The voice service, then its own `devices.settings.voice` (`device_update_settings`) | The web and the app read it from `admin_list_devices` |
+| The display (More → Settings) | The voice service, then its own `devices.settings.voice` (`device_update_settings`) | The web and the app read it from `admin_list_devices` |
 | The console (Displays → Customize) | That display, then every other one (`admin_update_device_settings`) | The display within a minute (its sync), the web and the app likewise |
 | The web (`/voice`) or the app (Settings → Voice) | Every display (`admin_update_device_settings`, `{ "voice": … }` alone) | The display within a minute; the web and the app likewise |
 
@@ -339,7 +339,7 @@ models, but it ships inside the package (`voice/mcfly_voice/wakewords/`,
 under 1 MB) instead of being downloaded: `--download-models` copies it into
 `~/.local/share/mcfly-voice/wakeword`, replacing an older copy, and the
 service falls back to the package's copy when that folder doesn't have one.
-The display's settings sheet (gear → Settings) and the web console's display
+The display's settings (More → Settings) and the web console's display
 settings (Displays → Customize) switch a display between it and the built-ins.
 
 It was trained from synthetic speech, with no recordings, using
@@ -493,7 +493,7 @@ can open the devices, and start it again afterwards.
 | `the microphone stopped sending audio; reopening it` in the log | The mic went quiet and was reopened ([When the mic goes quiet](#when-the-mic-goes-quiet)). Now and then is fine. If it comes every few minutes, look for `input overflowed` lines too, check `vcgencmd get_throttled` (a hot or underpowered Pi) and try another USB port |
 | `microphone: input overflowed … audio was lost` | The service read the mic too late and lost audio, which can cost a wake word. A few a day are harmless; one a minute means the Pi is too busy (or too hot) to keep up |
 | `the microphone sent no audio` | The mic opens but records nothing. Unplug it and plug it back in, or try another port; the `arecord` test above shows whether it records at all |
-| Replies are silent | In the gear menu, **Screen speakers** off means replies stay quiet on purpose. Turn them on and raise **Volume**, and check the panel's own buttons. Then try `--say` (above). `aplay -l` lists outputs; the panel is `vc4hdmi0` on HDMI0 and `vc4hdmi1` on HDMI1. Test it: `speaker-test -D default:CARD=vc4hdmi0 -c 2 -t wav -l 1`. On HDMI1, set `audio.output_device = "default:CARD=vc4hdmi1"`. `wpctl status` shows the PipeWire output the service uses (see [PI_SETUP.md](PI_SETUP.md)) |
+| Replies are silent | In More → Settings, **Screen speakers** off means replies stay quiet on purpose. Turn them on and raise **Volume**, and check the panel's own buttons. Then try `--say` (above). `aplay -l` lists outputs; the panel is `vc4hdmi0` on HDMI0 and `vc4hdmi1` on HDMI1. Test it: `speaker-test -D default:CARD=vc4hdmi0 -c 2 -t wav -l 1`. On HDMI1, set `audio.output_device = "default:CARD=vc4hdmi1"`. `wpctl status` shows the PipeWire output the service uses (see [PI_SETUP.md](PI_SETUP.md)) |
 | `aplay: ... Device or resource busy` | Something else is playing through the same card. `fuser -v /dev/snd/*` shows what; stop it or pick another output |
 | Wakes by itself | Raise `wakeword.threshold`; move the mic away from the speakers and the TV |
 | Never wakes | Check the log for `wake word unavailable` (model missing: run `--download-models`). Then lower the threshold, and check that the display's wake word switch is on |

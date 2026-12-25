@@ -29,19 +29,19 @@ Item {
     readonly property var palettes: ({
         "morning": {
             background: "#F6F0E9", surface: "#FFFFFF", surfaceAlt: "#F6F0E9", sunken: "#EEE5DA",
-            text: "#221C19", textMuted: "#7D736C", divider: "#E9DFD3",
+            text: "#221C19", textMuted: "#746B64", divider: "#E9DFD3",
             accent: "#E2725B", accentSoft: "#FBE4DC", danger: "#A8301F", warningInk: "#9A5B00",
             glow: ["#F6B94A", "#F07F5A", "#F2A7C3", "#FBE6B0"]
         },
         "day": {
             background: "#F1EFEB", surface: "#FFFFFF", surfaceAlt: "#F1EFEB", sunken: "#E9E6E0",
-            text: "#1C1C1F", textMuted: "#77767B", divider: "#E4E0D9",
+            text: "#1C1C1F", textMuted: "#6C6B70", divider: "#E4E0D9",
             accent: "#4F7CF7", accentSoft: "#E3EAFE", danger: "#B23224", warningInk: "#9A5B00",
             glow: ["#5B7CF5", "#F07F5A", "#F6B94A", "#FBE6B0"]
         },
         "evening": {
             background: "#EFEDF3", surface: "#FFFFFF", surfaceAlt: "#EFEDF3", sunken: "#E5E1EC",
-            text: "#1D1B24", textMuted: "#76727F", divider: "#E1DCE8",
+            text: "#1D1B24", textMuted: "#6D6975", divider: "#E1DCE8",
             accent: "#7A64E8", accentSoft: "#ECE8FD", danger: "#B33A47", warningInk: "#9A5B00",
             glow: ["#7A64E8", "#E86A92", "#F07F5A", "#F6B94A"]
         },
@@ -236,8 +236,8 @@ Item {
     readonly property color warning:   "#F2A93B"
     // A market up or down: saturated, so a move reads from across the room.
     // Brighter on the dark canvas, where the light pair would look dull.
-    readonly property color gain: dark ? "#32E06E" : "#00B54A"
-    readonly property color loss: dark ? "#FF4D4D" : "#F2262B"
+    readonly property color gain: dark ? "#32E06E" : "#007C33"
+    readonly property color loss: dark ? "#FF4D4D" : "#D12125"
 
     // ---- The frame: set by Main.qml from the window.
     //
@@ -254,7 +254,8 @@ Item {
     readonly property bool tall: tier === "tall"
     // Everything but a wall: the long-standing "tighter" switch.
     readonly property bool compact: tier !== "wide"
-    // A detail sits beside its list; otherwise it is a page pushed over it.
+    // Landscape with room for two regions side by side (a list's detail still
+    // opens as a page of its own below Wide: MasterDetail.paned).
     readonly property bool paned: tier === "wide" || tier === "compact"
     // The nav is a rail down the left, or a bar along the bottom.
     readonly property string navMode: paned ? "rail" : "bar"
@@ -267,40 +268,34 @@ Item {
 
     readonly property string fontFamily: "Inter"  // falls back to the system sans if missing
     readonly property string emojiFont: "Noto Color Emoji"
-    readonly property int fontXs: small ? 14 : 15
-    readonly property int fontSm: small ? 16 : 18
-    readonly property int fontMd: small ? 20 : 23
-    readonly property int fontLg: small ? 26 : 30
-    readonly property int fontXl: small ? 36 : 44
+    // Read at arm's length: nothing on a 10" panel is smaller than fontXs, and
+    // no page takes a size off it. Titles are fontLg, a row's title fontMd,
+    // its second line fontSm; the time on Home reads from across the room.
+    readonly property int fontXs: small ? 14 : wide ? 20 : 18
+    readonly property int fontSm: small ? 16 : wide ? 24 : 21
+    readonly property int fontMd: small ? 20 : wide ? 30 : 26
+    readonly property int fontLg: small ? 26 : wide ? 42 : 36
+    readonly property int fontXl: small ? 36 : wide ? 56 : 48
     readonly property int fontHuge: small ? 64 : compact ? 88 : 112
+    readonly property int fontClock: small ? 104 : compact ? 140 : 196
 
     readonly property int radius: small ? 24 : 28
     readonly property int radiusSm: small ? 16 : 18
-    // The gutter between regions.
-    readonly property int spacing: wide ? 24 : mini ? 12 : 16
-    readonly property int pageMargin: wide ? 40 : compact && paned ? 24 : mini ? 16 : 20
+    // The gutter between regions, and round the page.
+    readonly property int spacing: wide ? 32 : mini ? 12 : tall ? 20 : 24
+    readonly property int pageMargin: wide ? 56 : mini ? 16 : tall ? 24 : 40
+    // A list's row, at least.
+    readonly property int rowHeight: mini ? 68 : wide ? 100 : 88
     // Never smaller, on any panel: Mini shows fewer things, not smaller ones.
     readonly property int touchTarget: 64
 
     // ---- Nav
-    readonly property int navWidth: navMode === "rail" ? (wide ? 124 : 100) : 0
+    readonly property int navWidth: navMode === "rail" ? (wide ? 144 : 120) : 0
     readonly property int navHeight: navMode === "bar" ? (tall ? 84 : 76) : 0
 
-    // ---- Panes and fixed regions (paned tiers; the others push)
-    readonly property int listWidth: wide ? 520 : 440   // Briefs' list
-    readonly property int paneWidth: wide ? 440 : 380   // Markets' detail
-    readonly property int heroHeight: wide ? 360 : tall ? 240 : mini ? 0 : 300
-    readonly property int storyCardHeight: wide ? 280 : tall ? 290 : mini ? 88 : 250
-    readonly property int quoteTileHeight: mini ? 112 : tall ? 150 : 168
-    readonly property int projectCardHeight: mini ? 124 : tall ? 170 : 196
-    readonly property int widgetRowHeight: wide ? 150 : mini ? 120 : 140
+    // The measure of something to read: a brief, a story.
+    readonly property int readWidth: wide ? 860 : 760
 
-    // ---- Columns per grid
-    readonly property int columns: wide ? 12 : paned ? 8 : 4
-    readonly property int storyColumns: wide ? 4 : paned ? 3 : 2
-    readonly property int quoteColumns: wide ? 3 : mini ? 3 : 2
-    readonly property int metricColumns: wide ? 4 : paned ? 3 : 2
-    readonly property int projectColumns: wide ? 3 : 2
+    // Boards' columns.
     readonly property int widgetColumns: wide ? 6 : paned ? 4 : 2
-    readonly property int dayColumns: wide ? 14 : paned ? 10 : 7   // 64 px cells at least
 }
