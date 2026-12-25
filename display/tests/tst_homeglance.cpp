@@ -55,6 +55,12 @@ private slots:
         QVERIFY(s.value("detail").toString().endsWith("Ask me anything."));
         QCOMPARE(s.value("chips").toStringList(), QStringList{"What can you do?"});
         QVERIFY(s.value("next").toMap().isEmpty());
+
+        // Not while a question waits, on the list right under it.
+        HomeGlance::Feed asked;
+        asked.needs = {QVariantMap{{"title", "Ship it?"}}};
+        QCOMPARE(headline(asked, at(15, 0)), QStringLiteral("Good afternoon. Nothing is next."));
+        QVERIFY(!HomeGlance::compose(asked, at(15, 0)).value("detail").toString().contains("waiting on you"));
     }
 
     void theGreetingFollowsTheClock()

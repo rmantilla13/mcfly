@@ -61,30 +61,36 @@ SaverBase {
         height: Theme.mini ? 56 : 84
         radius: height / 2
         color: s.cardFill
-        clip: true
 
         MotionClock { id: roll; objectName: "roll"; playing: band.visible; fps: s.fps }
-        Row {
-            id: strip
-            // Enough copies of the items to cover the band and one more to roll into.
-            readonly property int copies: Math.ceil(band.width / Math.max(1, s.items.length * 140)) + 1
-            readonly property real period: (width + spacing) / copies
-            anchors.verticalCenter: parent.verticalCenter
-            x: period > 0 ? -Math.round((roll.time * s.speed) % period) : 0
-            spacing: s.gap
-            Repeater {
-                model: strip.copies * s.items.length
-                delegate: Row {
-                    required property int index
-                    readonly property var item: s.items[index % s.items.length]
-                    spacing: 12
-                    Label { text: parent.item.text; color: s.cardInk; font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd; font.weight: Font.Medium }
-                    Label {
-                        visible: text.length > 0
-                        text: parent.item.tail
-                        color: parent.item.up ? s.gain : s.loss
-                        font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd
-                        font.weight: Font.DemiBold
+        // Short of the round ends, where the words would run past the band.
+        Item {
+            anchors.fill: parent
+            anchors.leftMargin: band.radius * 0.6
+            anchors.rightMargin: band.radius * 0.6
+            clip: true
+            Row {
+                id: strip
+                // Enough copies of the items to cover the band and one more to roll into.
+                readonly property int copies: Math.ceil(band.width / Math.max(1, s.items.length * 140)) + 1
+                readonly property real period: (width + spacing) / copies
+                anchors.verticalCenter: parent.verticalCenter
+                x: period > 0 ? -Math.round((roll.time * s.speed) % period) : 0
+                spacing: s.gap
+                Repeater {
+                    model: strip.copies * s.items.length
+                    delegate: Row {
+                        required property int index
+                        readonly property var item: s.items[index % s.items.length]
+                        spacing: 12
+                        Label { text: parent.item.text; color: s.cardInk; font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd; font.weight: Font.Medium }
+                        Label {
+                            visible: text.length > 0
+                            text: parent.item.tail
+                            color: parent.item.up ? s.gain : s.loss
+                            font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd
+                            font.weight: Font.DemiBold
+                        }
                     }
                 }
             }

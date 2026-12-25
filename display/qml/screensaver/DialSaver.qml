@@ -125,12 +125,13 @@ SaverBase {
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
+                    Layout.fillHeight: false   // as tall as its words: the bar fills it
                     spacing: 14
-                    Rectangle { width: 6; Layout.preferredHeight: Theme.mini ? 36 : 54; radius: 3; color: modelData.color }
+                    Rectangle { width: 6; Layout.fillHeight: true; Layout.topMargin: 4; Layout.bottomMargin: 4; radius: 3; color: modelData.color }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 0
-                        Label { Layout.fillWidth: true; text: modelData.title; color: s.ink; font.pixelSize: Theme.mini ? Theme.fontMd : Theme.fontLg; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        Label { Layout.fillWidth: true; text: modelData.title; color: s.ink; font.pixelSize: Theme.mini ? Theme.fontMd : Theme.fontLg; font.weight: Font.DemiBold; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
                         Label {
                             Layout.fillWidth: true
                             text: modelData.startMs <= s.minuteMs ? qsTr("until %1").arg(s.timeLabel(modelData.endMs)) : s.untilLabel(modelData.startMs)

@@ -116,7 +116,7 @@ The script takes 20–30 minutes. It:
   which is never on the panel, and cloud-init's boot notes go to its log.
   A short silent video plays until the app takes the screen. SSH is unchanged
 - sends sound to the screen's speakers at half volume (full volume on this
-  panel is mostly hiss; the gear menu turns the speakers off or up, and the
+  panel is mostly hiss; the screen's settings turn the speakers off or up, and the
   screen's own buttons still work) and keeps them awake between sounds (the
   screen buzzes whenever HDMI audio stops), and turns off Wi-Fi power saving,
   which makes Wi-Fi drop out
@@ -194,7 +194,7 @@ Pi is online, for at most 30 seconds. McFly then opens with your feeds
 instead of offline and empty. To change the limit, set
 `MCFLY_BOOT_NETWORK_WAIT` (0 to 60 seconds; 0 does not wait) in
 `/etc/mcfly/display.env`. If the network takes longer, McFly opens with
-**Offline — reconnecting…** and connects within a few seconds of the network
+**Offline** and connects within a few seconds of the network
 coming up. `journalctl -u mcfly-display -b | grep bootscreen` shows how long
 the boot waited (the helper that stops the video logs under the unit).
 
@@ -226,7 +226,7 @@ cd ~/mcfly
 This downloads about 340 MB of speech models (Kokoro, the voice Homestead
 speaks with, plus speech recognition) and starts the voice service on
 every boot, as the same user as the display. Spoken replies use the screen
-speakers: the gear menu's **Screen speakers** switch and **Volume** apply to
+speakers: the settings' **Screen speakers** switch and **Volume** apply to
 them. Without a microphone yet, check the speakers with
 `/opt/mcfly-voice/bin/python -m mcfly_voice --say "Hello from McFly"`.
 Once a USB mic is plugged in, say "Hey McFly" and ask a question. You can
@@ -239,7 +239,7 @@ models later). Details and voice troubleshooting: [VOICE.md](VOICE.md).
 Tapping a text field brings up a keyboard laid out like an iPad's in
 landscape: letters with `.?123` and `#+=` pages for numbers and symbols, a
 shift key (tap twice for caps lock) and a key that hides it. It follows the
-gear menu's **Dark mode** and the night colors. Dialogs move up to sit above
+settings' **Dark mode** and the night colors. Dialogs move up to sit above
 it, and the screen saver still covers it. The keyboard is US English only.
 
 It's the Qt Virtual Keyboard (`QT_IM_MODULE=qtvirtualkeyboard` in
@@ -352,15 +352,17 @@ QT_LOGGING_RULES="qt.multimedia.ffmpeg.hwaccel.debug=true;qt.multimedia.playback
 
 ## Sleep
 
-Tap the gear. The **Sleep** group turns the screen off:
+On the screen, open **More → Settings**, then the **System** tab. **Sleep**
+turns the screen off:
 
-- **Turn screen off**: after 5 minutes to 4 hours without a touch. The
+- **Turn screen off after**: 5 minutes to 4 hours without a touch. The
   default is never, so the screen saver stays up.
 - **Off overnight**: between **Bedtime** and **Wake up** (10:00 PM and
   6:30 AM to start, in half-hour steps), the screen saver goes off instead of
   starting. Someone using the screen at bedtime keeps it on until they leave
   it alone. At wake-up time the screen saver comes back on.
-- **Turn off now**: until the next tap.
+- **Turn the screen off now**: until the next tap. (**Sleep** on the More page
+  only starts the screen saver.)
 
 A tap or the wake word turns the screen back on; that first tap doesn't press
 anything. The choices are kept across restarts and updates.
@@ -385,7 +387,7 @@ it powered with a black picture: add `MCFLY_PANEL_POWER=off` to
 | Read the app's logs (does not start the screen) | `journalctl -t mcfly-display -f` |
 | Read logs when the service stays inactive | `journalctl -t mcfly-display -b --no-pager` (the app) and `journalctl -u mcfly-display -b --no-pager` (systemd) |
 | Restart the app | `sudo systemctl restart mcfly-display` |
-| Change Wi-Fi, volume, restart or reboot | On the screen, tap the gear. Wi-Fi and reboot need the helper from the install script |
+| Change Wi-Fi, volume, restart or reboot | On the screen, **More → Settings**. Wi-Fi and reboot need the helper from the install script |
 | Change app settings | `sudo nano /etc/mcfly/display.env`, then restart the app |
 | Update to the latest code | `cd ~/mcfly && git pull && ./display/deploy/install-pi.sh` (updates the voice service too, if installed) |
 | Get a login prompt on the screen | `sudo systemctl stop mcfly-display && sudo systemctl unmask getty@tty1.service autovt@tty1.service && sudo systemctl start getty@tty1` (install masks those units so a boot cannot stick on the console; re-run `install-pi.sh` or `preview.sh off` to mask them again) |
@@ -425,7 +427,7 @@ shows the fan's rpm.
 
 ### Performance on the screen itself
 
-On the panel, tap the gear, then the **Admin** tab, and turn on
+On the panel, open **More → Settings**, then the **Admin** tab, and turn on
 **Performance overlay**. The top right corner then shows the app's own
 numbers, once a second: the frames it drew and their work on the render
 thread (the longest too), the GPU's busy share and jobs, the app's CPU and
@@ -454,10 +456,7 @@ pictures ease to 15 (`Theme.saverCalmFps`), until the next touch. A saver
 can stay up for hours, nobody is watching closely by then, and its GPU time
 halves. Frames drawn aren't how often
 something moves: when the savers' drift updated 10 times a second, the
-saver still drew about 43 frames a second. News and Projects drew every
-frame with nobody touching them: the hero's slow Ken Burns and a blocked
-card's breath were Animators, which step on every frame the panel draws.
-They keep the 30 now (`MotionClock`). A shader cached in a layer at a
+saver still drew about 43 frames a second. A shader cached in a layer at a
 fraction of its pixels draws one more frame after each update, a cheap one
 that only redraws the cached picture, but a frame of the whole panel all
 the same. The savers' skies and mesh, the aurora and Setup's field are
@@ -553,16 +552,16 @@ journalctl -u mcfly-display -b --no-pager
 | Boot text, the rainbow square, or `Completed socket interaction for boot stage final` stays on the screen, or the console shows until Wi-Fi connects | Re-run `./display/deploy/install-pi.sh`, then `sudo reboot`. Quiet boot is in `/boot/firmware/cmdline.txt` (with `console=tty3`, not `console=tty1`), `disable_splash=1` is in `/boot/firmware/config.txt`, cloud-init is sent to the log (`/etc/cloud/cloud.cfg.d/99-mcfly-quiet.cfg`), and the display service no longer waits for the network-online target. The boot video staying up while Wi-Fi joins (at most 30 seconds) is expected. The cloud-init line is a successful boot note, not a hang. |
 | The panel stays black and McFly never appears, and SSH does not answer either (often after a power cut) | Boot messages are on `tty3`, not on the panel. Plug in a USB keyboard and press Ctrl+Alt+F3 to see them (Ctrl+Alt+F1 goes back). A file system check that could not repair the card stops there at an `(initramfs)` prompt: type `fsck -y /dev/mmcblk0p2`, then `reboot -f`. |
 | The boot video never appears, or stays up over McFly | `journalctl -u mcfly-bootscreen -b`. The app stops that service before it uses the screen. `sudo systemctl stop mcfly-bootscreen` releases it if you need to. |
-| McFly says **Offline — reconnecting…** after a reboot | Wi-Fi took longer than the boot video waits (30 seconds). McFly connects within a few seconds of the network coming up. `journalctl -b -t mcfly-display -t mcfly-stop-bootscreen \| grep -E 'bootscreen\|failed'` shows how long the boot waited and why the first sync failed. A slow router can be given longer: `MCFLY_BOOT_NETWORK_WAIT=60` in `/etc/mcfly/display.env`. |
+| McFly says **Offline** after a reboot | Wi-Fi took longer than the boot video waits (30 seconds). McFly connects within a few seconds of the network coming up. `journalctl -b -t mcfly-display -t mcfly-stop-bootscreen \| grep -E 'bootscreen\|failed'` shows how long the boot waited and why the first sync failed. A slow router can be given longer: `MCFLY_BOOT_NETWORK_WAIT=60` in `/etc/mcfly/display.env`. |
 | Boot messages stay on the screen, and the log repeats `No modes available`, `Could not open DRM device` or a crash | The app can't find the screen and retries every second. Check that the cable is in **HDMI0** and the screen is on and set to HDMI. `cat /etc/mcfly/kms.json` should name a device from `ls -l /dev/dri/by-path/`; re-run `./display/deploy/install-pi.sh` to detect it again. |
 | Photos and videos from the phone never show (older ones do), or show as colored tiles | `journalctl -t mcfly-display -b -o cat \| grep -E 'media service\|signing blob media'`. `media service:` should name the admin app the phones upload through (`https://mcfly.bot` unless their build sets `MEDIA_API_URL`); fix `MCFLY_MEDIA_URL` in `/etc/mcfly/display.env` if not. `signing blob media failed: ... (HTTP 401)` means that admin app uses another Supabase project than the display. New items appear within a minute. |
 | A News story shows a tinted tile instead of its picture, and the log says `Unsupported image format` | The picture is WebP, which Qt reads only with its image-formats plugins. `ls /usr/lib/aarch64-linux-gnu/qt6/plugins/imageformats/` should list `libqwebp.so`. If it doesn't, re-run `./display/deploy/install-pi.sh`, or run `sudo apt-get install -y qt6-image-formats-plugins` and `sudo systemctl restart mcfly-display`. |
-| The gear menu says it isn't allowed to change Wi-Fi | Re-run `./display/deploy/install-pi.sh`. It installs `/usr/local/libexec/mcfly-system` and lets your user run that, and only that, without a password. |
+| The settings say McFly isn't allowed to change Wi-Fi | Re-run `./display/deploy/install-pi.sh`. It installs `/usr/local/libexec/mcfly-system` and lets your user run that, and only that, without a password. |
 | `Permission denied` for `/dev/dri` or `/dev/input` in the log | Run `groups`: it should list `video render input audio tty`. Re-run the install script, then `sudo reboot`. |
 | Touch doesn't respond | Check the touch USB cable. `lsusb` should list the screen; then `sudo systemctl restart mcfly-display`. |
-| Hiss or noise from the screen's speakers | In the gear menu, turn **Screen speakers** off, or lower **Volume**. The screen's own volume buttons add gain on top of that, so turn those down too. |
+| Hiss or noise from the screen's speakers | In **More → Settings**, turn **Screen speakers** off, or lower **Volume**. The screen's own volume buttons add gain on top of that, so turn those down too. |
 | A buzz from the screen's speakers between sounds | The screen buzzes whenever HDMI audio stops, so McFly keeps a silent stream open between sounds (`/etc/wireplumber/wireplumber.conf.d/51-mcfly-speakers.conf`). If it buzzes anyway, re-run `install-pi.sh`. A screen that's the other way round, quiet when sound stops but hissing while a stream is open, wants `session.suspend-timeout-seconds = 1` there instead of `0` (and without the `node.pause-on-idle` and `node.always-process` lines), then `systemctl --user restart wireplumber`. |
-| No sound, or too quiet | Turn **Screen speakers** on in the gear menu and raise **Volume**. Also check the screen's own mute and volume. `speaker-test -c 2 -t wav -l 1` should say "front left, front right" through the screen. If it doesn't, `wpctl status` lists the outputs: the HDMI one should have a `*`; choose it with `wpctl set-default <number>`. |
+| No sound, or too quiet | Turn **Screen speakers** on in **More → Settings** and raise **Volume**. Also check the screen's own mute and volume. `speaker-test -c 2 -t wav -l 1` should say "front left, front right" through the screen. If it doesn't, `wpctl status` lists the outputs: the HDMI one should have a `*`; choose it with `wpctl set-default <number>`. |
 | No sound after turning the screen on after the Pi | Sound looks for the screen's speakers when the Pi starts, and may miss them if the screen was off. Run `systemctl --user restart wireplumber`, or `sudo reboot`. |
 | Videos stutter (often 4K iPhone clips) | The iPhone app now uploads videos at 1080p or less, mostly HEVC, which the Pi decodes on its HEVC block. Clips uploaded before that are often 4K and can still stutter; add them again from the phone and delete the old copy. Check the setting and the log as in [Video decoding](#video-decoding). If videos go black or look worse with `drm`, set `QT_FFMPEG_DECODING_HW_DEVICE_TYPES=,` in `display.env` and run `sudo systemctl restart mcfly-display`. |
 | `vcgencmd get_throttled` isn't `0x0`, or `dmesg` says `Undervoltage detected` | The Pi is short of power. Use the official 27 W supply, and power the screen from its own adapter. |

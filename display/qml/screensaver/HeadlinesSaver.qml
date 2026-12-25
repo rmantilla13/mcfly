@@ -105,7 +105,7 @@ Item {
                 RowLayout {
                     spacing: 10
                     Rectangle { width: 14; height: 14; radius: 7; color: shown.sectionColor || "white" }
-                    Label { text: (shown.sectionName || "").toUpperCase(); color: "#DDFFFFFF"; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; font.letterSpacing: 1.4 }
+                    Label { text: shown.sectionName || ""; color: "#DDFFFFFF"; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
                 }
                 Label {
                     Layout.fillWidth: true

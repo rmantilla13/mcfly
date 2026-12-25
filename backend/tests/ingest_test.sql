@@ -31,15 +31,15 @@ select tests.throws($$select ingest_briefs('00000000-0000-0000-0000-00000000a001
 select tests.eq(ingest_quotes(:'stocks', '[{"symbol": "aapl", "name": "Apple", "price": 250.5, "change": 2.6, "change_pct": 1.05, "note": "Up on services."},
                                           {"symbol": "BRK.B", "price": "495.12", "currency": "usd"},
                                           {"symbol": "^GSPC", "name": "S&P 500", "price": 6700}]',
-                              '2027-01-01T20:00:00Z'), 3, 'three quotes');
+                              '2099-01-01T20:00:00Z'), 3, 'three quotes');
 select tests.eq((select row(symbol, price, change, currency, note)::text from quotes_latest where symbol = 'AAPL'),
                 row('AAPL', 250.5::numeric, 2.6::numeric, 'USD', 'Up on services.')::text, 'AAPL is the newest');
-select tests.eq((select as_of from quotes_latest where symbol = 'BRK.B'), '2027-01-01T20:00:00Z'::timestamptz, 'as_of comes from the push');
+select tests.eq((select as_of from quotes_latest where symbol = 'BRK.B'), '2099-01-01T20:00:00Z'::timestamptz, 'as_of comes from the push');
 select tests.eq((select currency from quotes_latest where symbol = 'BRK.B'), 'USD', 'currency is upper-cased');
 select tests.eq((select count(*)::int from quotes where symbol = 'AAPL'), 3, 'history keeps growing');
 select tests.eq((select name from symbols where symbol = '^GSPC'), 'S&P 500', 'a new symbol is listed');
 select tests.eq((select sort_order from symbols where symbol = '^GSPC'), 1000, 'new symbols sort last');
-select tests.eq(ingest_quotes(:'stocks', '[{"symbol": "AAPL", "price": 1, "as_of": "2027-01-01T21:00:00Z"}]'), 1, 'one more');
+select tests.eq(ingest_quotes(:'stocks', '[{"symbol": "AAPL", "price": 1, "as_of": "2099-01-01T21:00:00Z"}]'), 1, 'one more');
 select tests.eq((select name from symbols where symbol = 'AAPL'), 'Apple', 'a push without a name keeps the old one');
 select tests.eq((select price from quotes_latest where symbol = 'AAPL'), 1::numeric, 'the newest as_of wins');
 select tests.throws($$select ingest_quotes('00000000-0000-0000-0000-00000000a002', '[{"symbol": "no price"}]')$$, 'symbol % is not usable', 'bad symbol');
@@ -101,7 +101,7 @@ select tests.eq((select message from admin_list_ingest(1, 0)), 'kind must be hou
 select tests.logout();
 update briefs set published_at = now() - interval '40 days' where title = 'no id';
 update quotes set as_of = now() - interval '100 days' where symbol = 'NVDA';
-insert into news_reports (agent_id, slug, report_date) select :'pulse', 'old-' || g, current_date - 100 - g from generate_series(1, 20) g;
+insert into news_reports (agent_id, slug, report_date) select :'pulse', 'old-' || g, date '2026-01-01' - g from generate_series(1, 20) g;
 insert into ingest_log (agent_id, feed, created_at) values (:'grok', 'briefs', now() - interval '100 days');
 select tests.login_service();
 select prune_feed() as pruned \gset

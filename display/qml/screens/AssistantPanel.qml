@@ -4,8 +4,9 @@ import QtQuick.Layouts
 import McFly
 import McFly.Core
 
-// Full-screen conversation with the McFly assistant. Replies stream in word
-// by word; the mic is push-to-talk through the voice service.
+// Ask: the conversation with McFly, as a page beside the nav. Before the first
+// question it offers a few to tap and a large mic; then the answers stream in
+// word by word. The mic is push-to-talk, there only with the voice service.
 Rectangle {
     id: panel
     property bool open: false
@@ -71,258 +72,286 @@ Rectangle {
         }
     }
 
+    // Quietens the backdrop, so words straight on it read as on any page.
+    Rectangle { anchors.fill: parent; color: Theme.background; opacity: 0.6 }
+
+    readonly property bool asked: messages.count > 0
+    // What the mic is doing, while it feeds this conversation.
+    readonly property string micState: Voice.state === "listening" ? qsTr("Listening. Tap the mic to stop.") : qsTr("Thinking…")
+    // Questions to offer: the screen's own first, without the ones asked
+    // already. suggestionsFor doesn't notify: a sync changes AI.suggestions, a
+    // question the count.
+    readonly property var questions: AI.suggestions.length > 0 && messages.count >= 0 ? AI.suggestionsFor(panel.context) : []
+
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: Theme.pageMargin
-        anchors.rightMargin: Theme.pageMargin
-        anchors.topMargin: Theme.pageMargin
-        anchors.bottomMargin: Theme.pageMargin + panel.keyboardHeight
-        spacing: Theme.mini ? 10 : 16
+        anchors.margins: Theme.pageMargin
+        anchors.bottomMargin: (panel.keyboardHeight > 0 ? Theme.spacing : Theme.pageMargin) + panel.keyboardHeight
+        spacing: Theme.mini ? 8 : 20
 
-        // Header.
-        RowLayout {
+        ScreenHeader {
+            // The small panel has no room for it over the keyboard.
+            visible: !(Theme.mini && panel.keyboardHeight > 0)
             Layout.fillWidth: true
-            spacing: 14
-            Rectangle {
-                width: Theme.mini ? 44 : 52; height: width; radius: width / 2
-                color: Theme.accentSoft
-                Icon { anchors.centerIn: parent; name: "sparkle"; color: Theme.accent; size: 26 }
-            }
-            Column {
-                Layout.fillWidth: true
-                Label { text: qsTr("McFly Assistant"); color: Theme.text; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
-                Label {
-                    visible: !Theme.mini
-                    text: Store.mode === "live" ? qsTr("Knows your briefs, the markets and today's stories")
-                                                : qsTr("Demo mode · answers from sample data")
-                    color: Theme.textMuted
-                    font.pixelSize: Theme.fontXs
-                }
-            }
+            title: qsTr("McFly")
+            subtitle: Store.mode === "demo" ? qsTr("Demo: answers come from sample data")
+                    : !Store.online ? qsTr("Offline: answers will have to wait") : ""
             PillButton {
-                visible: messages.count > 0
+                objectName: "newChat"
+                visible: panel.asked
                 text: qsTr("New chat")
                 fill: Theme.surface
                 ink: Theme.text
                 onClicked: AI.reset()
             }
-            IconButton { icon: "close"; onClicked: panel.closeRequested() }
+            IconButton { objectName: "panelClose"; icon: "close"; onClicked: panel.closeRequested() }
         }
 
-        // Conversation.
-        ListView {
-            id: messages
+        Item {
+            id: stage
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            spacing: 14
-            model: AI.messages
-            boundsBehavior: Flickable.StopAtBounds
 
-            // Stay pinned to the newest text while a reply grows, unless
-            // someone scrolls up to read.
-            property bool follow: true
-            onMovementEnded: follow = atYEnd
-            onCountChanged: { follow = true; Qt.callLater(positionViewAtEnd) }
-            onContentHeightChanged: if (follow) Qt.callLater(positionViewAtEnd)
-            onHeightChanged: if (follow) Qt.callLater(positionViewAtEnd)
-
-            add: Transition {
-                ParallelAnimation {
-                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.smooth }
-                    NumberAnimation { property: "scale"; from: 0.92; to: 1; duration: Theme.smooth; easing.type: Easing.OutBack }
-                }
-            }
-
-            delegate: Item {
-                id: row
-                required property string role
-                required property string text
-                required property var actions
-                required property bool streaming
-                required property bool failed
-                readonly property bool mine: role === "user"
-                readonly property bool typing: streaming && text.length === 0
-                width: ListView.view.width
-                height: bubble.height + (actionsCol.visible ? actionsCol.height + 8 : 0)
-                        + (failedNote.visible ? failedNote.height + 6 : 0)
-
-                Rectangle {
-                    id: bubble
-                    anchors.right: row.mine ? parent.right : undefined
-                    anchors.left: row.mine ? undefined : parent.left
-                    width: row.typing ? 96 : Math.min(bubbleText.implicitWidth + 44, row.width * (Theme.paned ? 0.75 : 0.85))
-                    height: row.typing ? 54 : bubbleText.implicitHeight + 32
-                    radius: row.typing ? 27 : 26
-                    color: row.mine ? Theme.accent : Theme.surface
-
-                    Label {
-                        id: bubbleText
-                        visible: !row.typing
-                        // Width only: the bubble's height follows the text, not the reverse.
-                        x: 22
-                        y: 16
-                        width: bubble.width - 44
-                        text: row.text
-                        wrapMode: Text.WordWrap
-                        color: row.mine ? Theme.accentInk : Theme.text
-                        font.pixelSize: Theme.fontMd - 2
-                        lineHeight: 1.15
-                    }
-
-                    // Typing dots until the first words arrive.
-                    Row {
-                        visible: row.typing
-                        anchors.centerIn: parent
-                        spacing: 8
-                        Repeater {
-                            model: 3
-                            delegate: Rectangle {
-                                required property int index
-                                width: 10; height: 10; radius: 5
-                                color: Theme.textMuted
-                                SequentialAnimation on opacity {
-                                    running: row.typing
-                                    loops: Animation.Infinite
-                                    PauseAnimation { duration: index * Theme.quick }
-                                    NumberAnimation { from: 0.3; to: 1; duration: Theme.smooth }
-                                    NumberAnimation { from: 1; to: 0.3; duration: Theme.smooth }
-                                    PauseAnimation { duration: (2 - index) * Theme.quick }
-                                }
-                            }
-                        }
-                    }
-                }
-                Column {
-                    id: actionsCol
-                    visible: (row.actions || []).length > 0
-                    anchors.top: bubble.bottom
-                    anchors.topMargin: 8
-                    anchors.left: parent.left
-                    spacing: 6
-                    Repeater {
-                        model: row.actions || []
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: actionLabel.implicitWidth + 56
-                            height: 40
-                            radius: 20
-                            color: Qt.rgba(0.24, 0.70, 0.48, 0.16)
-                            Icon { x: 14; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 18; color: Theme.success }
-                            Label {
-                                id: actionLabel
-                                x: 40
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.summary
-                                color: Theme.text
-                                font.pixelSize: Theme.fontXs
-                            }
-                        }
-                    }
-                }
-                Label {
-                    id: failedNote
-                    visible: row.failed
-                    anchors.top: actionsCol.visible ? actionsCol.bottom : bubble.bottom
-                    anchors.topMargin: 6
-                    anchors.left: parent.left
-                    anchors.leftMargin: 12
-                    text: qsTr("The answer was cut short. Try asking again.")
-                    color: Theme.textMuted
-                    font.pixelSize: Theme.fontXs
-                }
-            }
-
-            // Empty state: greeting and suggestions.
+            // Nothing asked yet: questions to tap, and the mic.
             Column {
-                anchors.centerIn: parent
-                width: parent.width * 0.8
-                spacing: 22
-                visible: messages.count === 0
+                id: start
+                width: parent.width
+                topPadding: panel.keyboardHeight > 0 || Theme.mini ? 0 : Theme.spacing
+                spacing: Theme.mini ? 12 : 24
+                visible: !panel.asked && offers.height <= stage.height
                 Label {
+                    objectName: "panelHeading"
                     width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("How can I help you today?")
+                    // The keyboard leaves room for the questions alone.
+                    visible: stage.height >= height + 2 * start.spacing + offers.height
+                    text: qsTr("What do you want to know?")
                     color: Theme.text
                     font.pixelSize: Theme.mini ? Theme.fontLg : Theme.fontXl
                     font.weight: Font.Medium
                     wrapMode: Text.WordWrap
                 }
-                // Centred under the heading, row by row.
                 SuggestionChips {
+                    id: offers
                     objectName: "panelChips"
                     width: parent.width
-                    // suggestionsFor doesn't notify; reading AI.suggestions does.
-                    items: {
-                        const all = AI.suggestions
-                        return panel.context ? AI.suggestionsFor(panel.context) : all
-                    }
+                    columns: Theme.tall ? 1 : 2
+                    // Over the keyboard there is room for two of any length.
+                    items: panel.keyboardHeight > 0 ? panel.questions.slice(0, 2) : panel.questions
                     onPicked: text => panel.send(text, true)
+                }
+            }
+            Item {
+                id: talk
+                objectName: "panelTalk"
+                readonly property real room: stage.height - start.height
+                readonly property int disc: Theme.wide ? 168 : 128
+                visible: Voice.available && !panel.asked && room >= disc + 100
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: start.height + (room - height) / 2
+                width: parent.width
+                height: disc + 24 + talkHint.height
+                Rectangle {
+                    // Swells with the voice while listening.
+                    anchors.centerIn: talkDisc
+                    width: talk.disc; height: width; radius: width / 2
+                    color: Theme.accent
+                    opacity: panel.listening ? 0.3 : 0
+                    scale: 1 + (panel.listening ? Math.min(1, Voice.level * 1.6) * 0.3 : 0)
+                    Behavior on scale { NumberAnimation { duration: Theme.quick } }
+                    Behavior on opacity { NumberAnimation { duration: Theme.quick } }
+                }
+                IconButton {
+                    id: talkDisc
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: talk.disc; height: width
+                    icon: "mic"
+                    iconSize: Math.round(width * 0.38)
+                    kind: "primary"
+                    fill: Glass.primary
+                    ink: "white"
+                    onClicked: panel.pushToTalk()
+                }
+                Label {
+                    id: talkHint
+                    y: talk.disc + 24
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: panel.listening ? panel.micState
+                          : Voice.wakewordEnabled && Voice.wakewordLabel ? qsTr("Tap to talk, or say “%1”").arg(Voice.wakewordLabel)
+                          : qsTr("Tap to talk")
+                    color: panel.listening ? Theme.text : Theme.textMuted
+                    font.pixelSize: Theme.fontSm
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            ListView {
+                id: messages
+                objectName: "panelMessages"
+                anchors.fill: parent
+                visible: panel.asked
+                clip: true
+                spacing: Theme.mini ? 16 : 28
+                model: AI.messages
+                boundsBehavior: Flickable.StopAtBounds
+
+                // Stay pinned to the newest text while a reply grows, unless
+                // someone scrolls up to read.
+                property bool follow: true
+                onMovementEnded: follow = atYEnd
+                onCountChanged: { follow = true; Qt.callLater(positionViewAtEnd) }
+                onContentHeightChanged: if (follow) Qt.callLater(positionViewAtEnd)
+                onHeightChanged: if (follow) Qt.callLater(positionViewAtEnd)
+
+                add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.smooth } }
+
+                // The question in a bubble at the right, the answer as text on the page.
+                delegate: Column {
+                    id: row
+                    required property string role
+                    required property string text
+                    required property var actions
+                    required property bool streaming
+                    required property bool failed
+                    readonly property bool mine: role === "user"
+                    width: ListView.view.width
+                    spacing: 12
+
+                    Rectangle {
+                        objectName: "question"
+                        visible: row.mine
+                        anchors.right: parent.right
+                        width: Math.min(said.implicitWidth + 48, row.width * 0.85, Theme.readWidth)
+                        height: said.implicitHeight + 32
+                        radius: Theme.radius
+                        color: Theme.accentSoft
+                        Label {
+                            id: said
+                            x: 24
+                            y: 16
+                            width: parent.width - 48
+                            text: row.mine ? row.text : ""
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: Theme.text
+                            font.pixelSize: Theme.fontMd - 2
+                        }
+                    }
+                    Label {
+                        objectName: "answer"
+                        visible: !row.mine
+                        width: Math.min(row.width, Theme.readWidth)
+                        text: row.mine ? "" : row.text || (row.streaming ? qsTr("Thinking…") : "")
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: row.text ? Theme.text : Theme.textMuted
+                        font.pixelSize: Theme.fontMd - 2
+                        lineHeight: 1.35
+                    }
+                    // What it did when asked to: "Added Dentist, Friday at 3".
+                    Repeater {
+                        model: row.actions || []
+                        delegate: RowLayout {
+                            required property var modelData
+                            width: Math.min(row.width, Theme.readWidth)
+                            spacing: 12
+                            Icon { Layout.alignment: Qt.AlignTop; name: "check"; size: 26; color: Theme.gain }
+                            Label {
+                                objectName: "action"
+                                Layout.fillWidth: true
+                                text: modelData.summary || ""
+                                textFormat: Text.PlainText
+                                color: Theme.text
+                                font.pixelSize: Theme.fontSm
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                    Label {
+                        objectName: "cutShort"
+                        visible: row.failed
+                        width: row.width
+                        text: qsTr("The answer was cut short. Try asking again.")
+                        color: Theme.warningInk
+                        font.pixelSize: Theme.fontSm
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                // Under the last answer, once it is all there: what to ask next.
+                footer: Item {
+                    width: ListView.view.width
+                    height: next.visible ? next.height + messages.spacing + 8 : 0
+                    SuggestionChips {
+                        id: next
+                        objectName: "followUps"
+                        visible: !AI.busy && panel.questions.length > 0
+                        y: messages.spacing
+                        width: Math.min(parent.width, Theme.readWidth)
+                        items: panel.questions.slice(0, 2)
+                        onPicked: text => panel.send(text, true)
+                    }
                 }
             }
         }
 
-        // Input bar.
-        Rectangle {
+        // The field, and one button beside it: the mic, or Send once there
+        // is something to send.
+        RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 76
-            radius: height / 2
-            color: Theme.surface
-            border.color: input.activeFocus || panel.listening ? Theme.accent : Theme.divider
-            border.width: input.activeFocus || panel.listening ? 2 : 1
-
-            TextField {
-                id: input
-                objectName: "panelInput"
-                anchors.left: parent.left
-                anchors.right: buttons.left
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: 24
-                anchors.rightMargin: 8
-                placeholderText: !panel.listening ? qsTr("Ask McFly anything")
-                               : Voice.state === "listening" ? qsTr("Listening… tap the mic to stop")
-                               : qsTr("Thinking…")
-                font.pixelSize: Theme.fontMd - 2
-                color: Theme.text
-                placeholderTextColor: panel.listening ? Theme.accent : Theme.textMuted
-                background: null
-                inputMethodHints: Qt.ImhNoPredictiveText
-                onAccepted: panel.send(text)
+            spacing: 12
+            Rectangle {
+                id: field
+                Layout.fillWidth: true
+                Layout.preferredHeight: Theme.mini ? Theme.touchTarget : 76
+                radius: height / 2
+                color: Theme.surface
+                // Listening shows here too when the mic is the one beside it.
+                readonly property bool hears: panel.listening && !talk.visible
+                border.color: input.activeFocus || hears ? Theme.accent : Theme.divider
+                border.width: input.activeFocus || hears ? 2 : 1
+                TextField {
+                    id: input
+                    objectName: "panelInput"
+                    // The whole pill takes the tap.
+                    anchors.fill: parent
+                    leftPadding: 28
+                    rightPadding: 28
+                    verticalAlignment: TextInput.AlignVCenter
+                    placeholderText: field.hears ? panel.micState : qsTr("Type a question")
+                    font.pixelSize: Theme.fontMd - 2
+                    color: Theme.text
+                    placeholderTextColor: field.hears ? Theme.text : Theme.textMuted
+                    background: null
+                    inputMethodHints: Qt.ImhNoPredictiveText
+                    onAccepted: panel.send(text)
+                }
             }
-            Row {
-                id: buttons
-                anchors.right: parent.right
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
-                Item {
-                    width: 60; height: 60
-                    // Ring that swells with the voice while listening.
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: parent.width; height: width; radius: width / 2
-                        color: Theme.accent
-                        opacity: panel.listening ? 0.25 : 0
-                        scale: 1 + (panel.listening ? Math.min(1, Voice.level * 1.6) * 0.45 : 0)
-                        Behavior on scale { NumberAnimation { duration: Theme.quick } }
-                        Behavior on opacity { NumberAnimation { duration: Theme.quick } }
-                    }
-                    IconButton {
-                        anchors.fill: parent
-                        icon: Voice.available ? "mic" : "mic-off"
-                        fill: panel.listening ? Theme.accent : Theme.surfaceAlt
-                        ink: panel.listening ? Theme.accentInk : Voice.available ? Theme.text : Theme.textMuted
-                        Behavior on fill { ColorAnimation { duration: Theme.quick } }
-                        onClicked: panel.pushToTalk()
-                    }
+            Item {
+                id: beside
+                // Not while a reply streams: what's typed waits in the field.
+                readonly property bool sends: input.text.trim().length > 0 && !AI.busy && !panel.listening
+                visible: sends || (Voice.available && !talk.visible)
+                implicitWidth: Theme.mini ? Theme.touchTarget : 76
+                implicitHeight: implicitWidth
+                Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: Theme.accent
+                    opacity: panel.listening ? 0.3 : 0
+                    scale: 1 + (panel.listening ? Math.min(1, Voice.level * 1.6) * 0.3 : 0)
+                    Behavior on scale { NumberAnimation { duration: Theme.quick } }
+                    Behavior on opacity { NumberAnimation { duration: Theme.quick } }
                 }
                 IconButton {
-                    width: 60; height: 60
-                    icon: "send"
-                    fill: Theme.accent
-                    ink: Theme.accentInk
-                    enabled: input.text.trim().length > 0 && !AI.busy
-                    onClicked: panel.send(input.text)
+                    objectName: "panelButton"
+                    anchors.fill: parent
+                    icon: beside.sends ? "send" : "mic"
+                    iconSize: 28
+                    kind: "primary"
+                    fill: Glass.primary
+                    ink: "white"
+                    onClicked: beside.sends ? panel.send(input.text) : panel.pushToTalk()
                 }
             }
         }

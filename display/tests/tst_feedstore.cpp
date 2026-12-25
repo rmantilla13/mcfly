@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <ctime>
 
 #include <QJsonArray>
 #include <QNetworkProxy>
@@ -252,6 +253,10 @@ private slots:
             QCOMPARE(newest.value("dayLabel").toString(), QStringLiteral("Today"));
         QCOMPARE(rig->store.latestBrief().value("id").toString(), QStringLiteral("b-new"));
 
+        // News: how many stories, in words.
+        QCOMPARE(rig->store.news().value("countLabel").toString(), QStringLiteral("3 stories"));
+        QCOMPARE(rig->store.newsReports().at(1).toMap().value("countLabel").toString(), QStringLiteral("1 story"));
+
         // Quotes: in symbol order, hidden and missing symbols left out.
         QCOMPARE(rig->store.quotes().size(), 2);
         const QVariantMap spy = rig->store.quotes().at(0).toMap();
@@ -334,7 +339,7 @@ private slots:
         const QVariantMap a = aaa.value("position").toMap();
         QCOMPARE(a.value("sharesLabel").toString(), QStringLiteral("4 shares"));
         QCOMPARE(a.value("valueLabel").toString(), QStringLiteral("$200.00"));        // 4 x $50
-        QCOMPARE(a.value("avgCostLabel").toString(), QStringLiteral("avg $40.00"));
+        QCOMPARE(a.value("avgCostLabel").toString(), QStringLiteral("$40.00"));
         QCOMPARE(a.value("dayChangeLabel").toString(), QStringLiteral("+$4.00"));      // 4 x $1
         QCOMPARE(a.value("totalChangeLabel").toString(), QStringLiteral("+$40.00"));   // $200 - 4 x $40
         QCOMPARE(a.value("totalPctLabel").toString(), QStringLiteral("+25.0%"));
@@ -344,11 +349,11 @@ private slots:
         QCOMPARE(signalList.at(0).toMap().value("tone").toString(), QStringLiteral("up"));
         QCOMPARE(signalList.at(1).toMap().value("text").toString(), QStringLiteral("Earnings in 3 days"));
         QCOMPARE(signalList.at(1).toMap().value("tone").toString(), QStringLiteral("watch"));
-        QCOMPARE(aaa.value("signalTone").toString(), QStringLiteral("up"));
+        QCOMPARE(aaa.value("watchText").toString(), QStringLiteral("Earnings in 3 days")); // the first to keep an eye on
         QStringList stats;
         for (const QVariant &v : aaa.value("stats").toList())
             stats << v.toMap().value("label").toString() + QLatin1Char('=') + v.toMap().value("value").toString();
-        QCOMPARE(stats, QStringList({"Open=$49.00", "Prev close=$49.00", "Volume=52.3M · 1.3× avg", "Market cap=$3.7T", "P/E=37.2",
+        QCOMPARE(stats, QStringList({"Open=$49.00", "Previous close=$49.00", "Volume=52.3M · 1.3× avg", "Market cap=$3.7T", "P/E=37.2",
                                      "Earnings=Oct 30, after close"}));
         // The ranges, with where $50 sits in each.
         const QVariantList ranges = aaa.value("ranges").toList();
@@ -429,13 +434,17 @@ private slots:
         QCOMPARE(points.at(1).toMap().value("y").toDouble(), 1.0);
         QCOMPARE(day.value("baseY").toDouble(), 0.0);
         QVERIFY(day.value("up").toBool());
-        QCOMPARE(day.value("lowLabel").toString(), QStringLiteral("$102.00"));
-        QCOMPARE(day.value("highLabel").toString(), QStringLiteral("$108.00"));
         QVERIFY(!day.value("openLabel").toString().isEmpty());
-        // A tile draws today's prices.
+        // No low and high in the push: the bars' own, under the day they are of.
+        QCOMPARE(aaa.value("ranges").toList().size(), 1);
+        const QVariantMap range = aaa.value("ranges").toList().first().toMap();
+        QCOMPARE(range.value("label"), day.value("dayLabel"));
+        QCOMPARE(range.value("lowLabel").toString(), QStringLiteral("$102.00"));
+        QCOMPARE(range.value("highLabel").toString(), QStringLiteral("$108.00"));
+        // A row draws today's prices.
         QCOMPARE(aaa.value("tilePoints").toList(), QVariantList({102.0, 108.0}));
 
-        // One bar is no chart; the tile keeps the push history.
+        // One bar is no chart; the row keeps the push history.
         const QVariantMap bbb = rig->store.quote("BBB");
         QVERIFY(bbb.value("intraday").toMap().isEmpty());
         QCOMPARE(bbb.value("tilePoints").toList(), QVariantList({8.0, 9.0}));
@@ -541,6 +550,9 @@ private slots:
         QCOMPARE(widgets.at(1).toMap().value("stateLabel").toString(), QStringLiteral("Warning"));
         QCOMPARE(widgets.at(2).toMap().value("fraction").toDouble(), 0.68);
         QCOMPARE(widgets.at(2).toMap().value("valueLabel").toString(), QStringLiteral("68%"));
+        QVERIFY(widgets.at(2).toMap().value("fractionLabel").toString().isEmpty()); // the value says it
+        const QString updated = rig->store.dashboards().first().toMap().value("updatedLine").toString();
+        QVERIFY2(updated.startsWith("Updated ") && updated.contains(" by "), qPrintable(updated));
         QCOMPARE(widgets.at(3).toMap().value("valueLabel").toString(), QStringLiteral("3 k"));
         QVERIFY(widgets.at(3).toMap().value("wide").toBool());
         QVERIFY(!widgets.at(0).toMap().value("wide").toBool());
@@ -564,7 +576,7 @@ private slots:
                 QCOMPARE(trip.value("dayHeading").toString(),
                          QLocale().toString(day, QStringLiteral("dddd")) + QLatin1Char(' ') + day.toString(QStringLiteral("MM/dd")));
         }
-        QVERIFY(rig->store.eventDays().size() >= 2);
+        QVERIFY(rig->store.eventDays().size() >= 7);
         QCOMPARE(rig->store.eventDays().first().toMap().value("day").toString(), QDate::currentDate().toString(Qt::ISODate));
         // The agent's color where the event has none.
         QCOMPARE(rig->store.events().at(0).toMap().value("color").toString(), QStringLiteral("#7A64E8"));
@@ -883,10 +895,6 @@ private slots:
                                    ev("l", at(11, 45), at(12, 30)), ev("c", at(15), at(15, 30))}, day, next);
         QCOMPARE(load.value("busiestStartMs").toLongLong(), at(10));
         QCOMPARE(load.value("busiestEndMs").toLongLong(), at(12, 30));
-        const QVariantList heat = load.value("heat").toList();
-        QCOMPARE(heat.size(), 96);
-        QVERIFY(heat.at(11 * 4).toDouble() > heat.at(15 * 4).toDouble());
-        QCOMPARE(heat.at(3 * 4).toDouble(), 0.0);
         load = FeedStore::dayLoad({ev("dinner", at(18), at(21)), ev("sync", at(9), at(9, 40)), ev("prep", at(9, 45), at(10, 15))}, day, next);
         QCOMPARE(load.value("busiestStartMs").toLongLong(), at(9));
         QCOMPARE(load.value("busiestEndMs").toLongLong(), at(10, 15));
@@ -895,14 +903,10 @@ private slots:
         // Overlaps count once toward busy.
         load = FeedStore::dayLoad({ev("x", at(9), at(10)), ev("y", at(9), at(10)), ev("z", at(9), at(10))}, day, next);
         QCOMPARE(load.value("busiestEndMs").toLongLong(), at(10));
-        QCOMPARE(load.value("heat").toList().at(9 * 4 + 2).toDouble(), 0.5);
 
-        // An empty day; the heat's colours.
+        // An empty day.
         load = FeedStore::dayLoad({}, day, next);
         QCOMPARE(load.value("conflictCount").toInt() + load.value("backToBackCount").toInt(), 0);
-        QCOMPARE(FeedStore::heatColor(0), QStringLiteral("#00000000"));
-        QVERIFY(FeedStore::heatColor(0.3).endsWith(QStringLiteral("f2a93b")));
-        QVERIFY(FeedStore::heatColor(0.8).endsWith(QStringLiteral("e5604d")));
     }
 
     void projectStagesFollowTheConsole()
@@ -1059,8 +1063,19 @@ private slots:
             }));
         });
         startLive();
-        QTRY_COMPARE(rig->store.tomorrow().size(), 3);
-        const QVariantList tomorrow = rig->store.tomorrow();
+        // (Its rows in `ahead`: the first with a time leads, wherever today stands.)
+        const auto rows = [this] {
+            QVariantList out;
+            const QVariantMap a = rig->store.ahead();
+            for (const QVariant &v : QVariantList{a.value("next")} + a.value("rest").toList())
+                if (v.toMap().value("dayLabel").toString() == QLatin1String("Tomorrow"))
+                    out << v;
+            return out;
+        };
+        QTRY_COMPARE(rows().size(), 3);
+        QVariantList tomorrow = rows();
+        std::stable_sort(tomorrow.begin(), tomorrow.end(), [](const QVariant &a, const QVariant &b) {
+            return a.toMap().value("startMs").toLongLong() < b.toMap().value("startMs").toLongLong(); });
         QCOMPARE(tomorrow.at(0).toMap().value("title").toString(), QStringLiteral("Day off"));
         QCOMPARE(tomorrow.at(0).toMap().value("timeLabel").toString(), QStringLiteral("All day"));
         const QVariantMap call = tomorrow.at(1).toMap();
@@ -1074,7 +1089,6 @@ private slots:
         QCOMPARE(tomorrow.at(2).toMap().value("title").toString(), QStringLiteral("Design review"));
         for (const QVariant &v : tomorrow)
             QCOMPARE(QDateTime::fromMSecsSinceEpoch(v.toMap().value("startMs").toLongLong()).date(), next);
-        QCOMPARE(rig->store.tomorrowLabel(), QLocale().toString(next, QStringLiteral("dddd")));
         // Today's stream still stops at midnight.
         for (const QVariant &v : rig->store.timeline())
             QVERIFY(v.toMap().value("title").toString() != QLatin1String("Investor call"));
@@ -1133,6 +1147,22 @@ private slots:
         QCOMPARE(mom.value("label").toString(), QStringLiteral("Grok · Reminder"));
         QCOMPARE(mom.value("detail").toString(), QStringLiteral("landline"));
         QCOMPARE(row(QStringLiteral("Long gone")).value("kind").toString(), QStringLiteral("reminder")); // a past row
+
+        // Calendar's days get all of them, each on its day: what has a time first.
+        QStringList tasks;
+        const QVariantList days = rig->store.eventDays();
+        for (int i = 0; i < days.size(); ++i)
+            for (const QVariant &v : days.at(i).toMap().value("tasks").toList()) {
+                const QVariantMap t = v.toMap();
+                tasks << QStringList{QString::number(i), t.value("when").toString(), t.value("title").toString(),
+                                     t.value("line").toString()}.join(QLatin1Char('|'));
+            }
+        QCOMPARE(tasks.size(), 5);
+        QCOMPARE(tasks.at(0), QStringLiteral("0|11:00 am|Long gone|Grok"));
+        QCOMPARE(tasks.at(1), QStringLiteral("0|12:00 pm|Call mom|landline · Grok"));
+        QCOMPARE(tasks.at(2), QStringLiteral("0|To do|Buy milk|Grok"));
+        QVERIFY2(tasks.at(3).startsWith(QStringLiteral("0|To do|File taxes|Was due ")), qPrintable(tasks.at(3)));
+        QCOMPARE(tasks.at(4), QStringLiteral("2|12:00 pm|Book flights|Due by 12:00 pm · Grok"));
 
         // Its time comes: announced once, the old one never.
         QTRY_COMPARE_WITH_TIMEOUT(due.count(), 1, 6000);
@@ -1392,7 +1422,7 @@ private slots:
         QVERIFY(rig->store.metricGroups().size() >= 2);
         QVERIFY(rig->store.dashboards().size() >= 2);
         QVERIFY(rig->store.events().size() >= 7);
-        QVERIFY(rig->store.eventDays().size() >= 4);
+        QVERIFY(rig->store.eventDays().size() >= 9); // the week, and two days after it
         QVERIFY(rig->store.newsSources().size() >= 1);
         QCOMPARE(rig->store.lastSyncLabel(), QStringLiteral("Sample data"));
         // Todos and reminders: today's on the timeline.
@@ -1484,7 +1514,7 @@ private slots:
         // The worst status first (Search is down, Workers only warns).
         const QVariantMap status = highlights.at(1).toMap();
         QCOMPARE(status.value("title").toString(), QStringLiteral("Search is down"));
-        QCOMPARE(status.value("detail").toString(), QStringLiteral("Index rebuilding since 3:10 · Ops · +1 more"));
+        QCOMPARE(status.value("detail").toString(), QStringLiteral("Index rebuilding since 3:10 · Ops · 1 more to check"));
         QCOMPARE(status.value("tone").toString(), QStringLiteral("bad"));
         QCOMPARE(status.value("screen").toInt(), 5);
         QCOMPARE(status.value("board").toInt(), 0);
@@ -1513,10 +1543,470 @@ private slots:
         QCOMPARE(mover.value("kind").toString(), QStringLiteral("mover"));
         QCOMPARE(mover.value("title").toString(), QStringLiteral("TSLA is up 4.0%"));
         QCOMPARE(mover.value("detail").toString(), QStringLiteral("$402.10 · 4.8× its usual daily move"));
+        QCOMPARE(rig->store.quote("TSLA").value("moveLabel").toString(), QStringLiteral("4.8× its usual daily move"));
+        QVERIFY(!rig->store.quote("SPY").contains("moveLabel"));
         QCOMPARE(mover.value("icon").toString(), QStringLiteral("arrow-up"));
         QCOMPARE(mover.value("segment").toString(), QStringLiteral("markets"));
         QCOMPARE(mover.value("itemId").toString(), QStringLiteral("TSLA"));
         QCOMPARE(mover.value("question").toString(), QStringLiteral("Why is TSLA up 4.0% today?"));
+    }
+
+    // Home's plan: the one to know, then the rest of today and tomorrow.
+    void aheadHoldsWhatIsStillPlanned()
+    {
+        const auto titles = [this] {
+            QStringList out;
+            for (const QVariant &v : rig->store.ahead().value("rest").toList())
+                out << v.toMap().value("title").toString();
+            return out;
+        };
+        startDemoAt(QTime(15, 10));
+        QVariantMap next = rig->store.ahead().value("next").toMap();
+        QCOMPARE(next.value("title").toString(), QStringLiteral("Pulse review with the team"));
+        QCOMPARE(next.value("dayLabel").toString(), QStringLiteral("Today"));
+        // The standup is over; undated to-dos come after what has a time; then tomorrow.
+        QCOMPARE(titles(), (QStringList{"Call mom", "Dinner with Lina", "Renew the passport", "Send the Q4 invoice", "Investor call", "Design review"}));
+        QCOMPARE(rig->store.ahead().value("rest").toList().last().toMap().value("dayLabel").toString(), QStringLiteral("Tomorrow"));
+        QStringList when;
+        for (const QVariant &v : rig->store.ahead().value("rest").toList().mid(0, 3))
+            when << v.toMap().value("when").toString();
+        QCOMPARE(when, (QStringList{"5:30 pm", "7:00 pm", "To do"}));
+        // On now, it is still the one to know.
+        startDemoAt(QTime(15, 45));
+        QCOMPARE(rig->store.ahead().value("next").toMap().value("title").toString(), QStringLiteral("Pulse review with the team"));
+        // Today's done: tomorrow's first, never a to-do with no time.
+        startDemoAt(QTime(21, 30));
+        next = rig->store.ahead().value("next").toMap();
+        QCOMPARE(next.value("title").toString(), QStringLiteral("Investor call"));
+        QCOMPARE(next.value("dayLabel").toString(), QStringLiteral("Tomorrow"));
+        QCOMPARE(titles(), (QStringList{"Renew the passport", "Send the Q4 invoice", "Design review"}));
+    }
+
+    // An event that began yesterday is on today, a to-do past its time still
+    // waits, and a day with only to-dos isn't a free one.
+    void aheadKeepsWhatIsStillOpen()
+    {
+        startLive();
+        m_fake = QDateTime(QDate::currentDate(), QTime(14, 20));
+        rig->store.setClock([this]() { return m_fake; });
+        const QDate today = m_fake.date();
+        bool away = true;
+        m_server.route("/rest/v1/events", [today, &away](const Request &) {
+            return json(away ? rows({QJsonObject{{"id", "e1"}, {"agent_id", "a1"}, {"calendar", "Work"}, {"title", "Conference"},
+                                                 {"starts_at", iso(QDateTime(today.addDays(-1), QTime(10, 0)))}, {"ends_at", iso(QDateTime(today.addDays(1), QTime(18, 0)))}}}) : QByteArray("[]"));
+        });
+        m_server.route("/rest/v1/todos", [today](const Request &) {
+            const auto todo = [](const char *id, const char *title, const QJsonValue &due) {
+                return QJsonObject{{"id", id}, {"agent_id", "a1"}, {"kind", "todo"}, {"title", title}, {"due_at", due}, {"all_day", false}, {"done_at", QJsonValue::Null}};
+            };
+            return json(rows({todo("t1", "File taxes", iso(QDateTime(today, QTime(13, 0)))), todo("t2", "Buy milk", QJsonValue::Null)}));
+        });
+        const auto titles = [this] {
+            QStringList out{rig->store.ahead().value("next").toMap().value("title").toString()};
+            for (const QVariant &v : rig->store.ahead().value("rest").toList())
+                out << v.toMap().value("title").toString();
+            return out;
+        };
+        rig->store.refresh();
+        QTRY_COMPARE(titles(), (QStringList{"Conference", "File taxes", "Buy milk"}));
+        QCOMPARE(rig->store.eventDays().first().toMap().value("events").toList().first().toMap().value("title").toString(), QStringLiteral("Conference"));
+        QCOMPARE(rig->store.ahead().value("rest").toList().first().toMap().value("when").toString(), QStringLiteral("To do"));
+        away = false;
+        rig->store.refresh();
+        QTRY_COMPARE(titles(), (QStringList{"File taxes", "Buy milk"}));
+    }
+
+    // Synced calendars send an all-day event as midnight UTC to the last day's
+    // last second (calendar-sync/ics.ts); some agents send the next midnight.
+    // Christmas Day is the 25th, all of it and no more, everywhere.
+    void anAllDayEventKeepsItsDates_data()
+    {
+        QTest::addColumn<QByteArray>("zone");
+        QTest::addColumn<QString>("end");
+        for (const char *zone : {"America/New_York", "UTC", "Asia/Kolkata", "Pacific/Auckland"})
+            for (const char *end : {"T23:59:59+00:00", "next"})
+                QTest::addRow("%s, %s", zone, end) << QByteArray(zone) << QString::fromLatin1(end);
+    }
+    void anAllDayEventKeepsItsDates()
+    {
+        QFETCH(QByteArray, zone);
+        QFETCH(QString, end);
+        const QByteArray before = qgetenv("TZ");
+        qputenv("TZ", zone);
+        tzset();
+        const auto back = qScopeGuard([&before] { before.isEmpty() ? qunsetenv("TZ") : qputenv("TZ", before); tzset(); });
+        startLive();
+        const QDate day = QDate::currentDate().addDays(1);
+        m_server.route("/rest/v1/events", [day, end](const Request &) {
+            const auto row = [end](const char *id, const QDate &from, int days) {
+                const QDate last = from.addDays(days - 1);
+                return QJsonObject{{"id", id}, {"agent_id", "a1"}, {"calendar", "Home"}, {"title", id}, {"all_day", true},
+                                   {"starts_at", from.toString(Qt::ISODate) + "T00:00:00+00:00"},
+                                   {"ends_at", end == "next" ? last.addDays(1).toString(Qt::ISODate) + "T00:00:00+00:00" : last.toString(Qt::ISODate) + end}};
+            };
+            return json(rows({row("Christmas Day", day, 1), row("Trip", day, 3)}));
+        });
+        rig->store.refresh();
+        QTRY_COMPARE(rig->store.events().size(), 2);
+        const QVariantMap e = rig->store.events().first().toMap();
+        QCOMPARE(e.value("day").toString(), day.toString(Qt::ISODate));
+        QCOMPARE(e.value("startMs").toLongLong(), day.startOfDay().toMSecsSinceEpoch());
+        QCOMPARE(e.value("endMs").toLongLong(), day.addDays(1).startOfDay().toMSecsSinceEpoch());
+        QStringList on; // today first
+        for (const QVariant &d : rig->store.eventDays().mid(0, 6))
+            on << QString::number(d.toMap().value("events").toList().size());
+        QCOMPARE(on.join(QLatin1Char(' ')), QStringLiteral("0 2 1 1 0 0"));
+    }
+
+    // A conference from yesterday morning to tomorrow evening: on now, and on
+    // each of its days with what of it is that day's. All of today is not
+    // "busiest", nor a clash with what else there is.
+    void aLongEventIsOnEachOfItsDays()
+    {
+        startLive();
+        m_fake = QDateTime(QDate::currentDate(), QTime(14, 20));
+        rig->store.setClock([this]() { return m_fake; });
+        const QDate today = m_fake.date();
+        m_server.route("/rest/v1/events", [today](const Request &) {
+            const auto later = [today](const char *id, int day, const QTime &from, int hours) {
+                const QDateTime start(today.addDays(day), from);
+                return QJsonObject{{"id", id}, {"agent_id", "a1"}, {"calendar", "Home"}, {"title", id}, {"starts_at", iso(start)}, {"ends_at", iso(start.addSecs(hours * 3600))}};
+            };
+            return json(rows({later("Party", 3, QTime(20, 0), 5), later("Trip", 5, QTime(10, 0), 30), QJsonObject{{"id", "e1"}, {"agent_id", "a1"}, {"calendar", "Work"}, {"title", "Conference"},
+                                          {"starts_at", iso(QDateTime(today.addDays(-1), QTime(10, 0)))}, {"ends_at", iso(QDateTime(today.addDays(1), QTime(18, 0)))}},
+                              QJsonObject{{"id", "e2"}, {"agent_id", "a1"}, {"calendar", "Work"}, {"title", "Call"},
+                                          {"starts_at", iso(QDateTime(today, QTime(15, 0)))}, {"ends_at", iso(QDateTime(today, QTime(16, 0)))}}}));
+        });
+        rig->store.refresh();
+        QTRY_COMPARE(rig->store.events().size(), 4);
+        const QVariantMap now = rig->store.eventDays().at(0).toMap(), next = rig->store.eventDays().at(1).toMap();
+        const QVariantMap a = now.value("events").toList().first().toMap(), b = next.value("events").toList().first().toMap();
+        QCOMPARE(a.value("startLabel").toString(), QStringLiteral("All day"));
+        QCOMPARE(now.value("loadLabel").toString(), QString());
+        QCOMPARE(b.value("startLabel").toString() + ' ' + b.value("endLabel").toString(), QStringLiteral("Until 6:00 pm"));
+        QVERIFY(rig->store.eventDays().at(2).toMap().value("events").toList().isEmpty());
+        const QLocale l;
+        QCOMPARE(a.value("timeLabel").toString().replace(QChar::Nbsp, QLatin1Char(' ')),
+                 l.toString(today.addDays(-1), "ddd") + " 10:00 am – " + l.toString(today.addDays(1), "ddd") + " 6:00 pm");
+        QCOMPARE(rig->store.property("upcoming").toList().size(), 4);
+
+        // A night ends at its time; from a day long, the first day says to which.
+        const auto times = [this](int day) {
+            const QVariantMap e = rig->store.eventDays().at(day).toMap().value("events").toList().value(0).toMap();
+            return e.value("startLabel").toString() + ' ' + e.value("endLabel").toString();
+        };
+        QCOMPARE(times(3), QStringLiteral("8:00 pm 1:00 am"));
+        QCOMPARE(times(4), QStringLiteral("Until 1:00 am"));
+        QCOMPARE(times(5), "10:00 am to " + l.toString(today.addDays(6), "ddd"));
+        QCOMPARE(times(6), QStringLiteral("Until 4:00 pm"));
+    }
+
+    void whatEndsLeavesOnTheMinute()
+    {
+        startDemoAt(QTime(15, 59, 59, 900));
+        QCOMPARE(rig->store.ahead().value("next").toMap().value("title").toString(), QStringLiteral("Pulse review with the team"));
+        QSignalSpy changed(&rig->store, &FeedStore::aheadChanged);
+        QSignalSpy data(&rig->store, &FeedStore::dataChanged);
+        m_fake = QDateTime(m_fake.date(), QTime(16, 0, 0, 100));
+        QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, 3000);
+        QCOMPARE(data.count(), 0);
+        QCOMPARE(rig->store.ahead().value("next").toMap().value("title").toString(), QStringLiteral("Call mom"));
+        QCOMPARE(rig->store.ahead().value("next").toMap().value("detail").toString(), QStringLiteral("5:30 pm"));
+    }
+
+    // Nothing today or tomorrow: the next event there is, with its day.
+    void aheadLooksPastAFreeTomorrow()
+    {
+        startLive(); // (the trip, all day, in two days)
+        m_server.route("/rest/v1/events", [](const Request &) {
+            return json(rows({QJsonObject{{"id", "e3"}, {"agent_id", "a1"}, {"calendar", "Home"}, {"title", "Trip"}, {"location", QJsonValue::Null},
+                                          {"starts_at", iso(QDateTime(QDate::currentDate().addDays(2), QTime(0, 0)))},
+                                          {"ends_at", iso(QDateTime(QDate::currentDate().addDays(2), QTime(23, 59, 59)))}, {"all_day", true}}}));
+        });
+        rig->store.refresh();
+        QTRY_COMPARE(rig->store.events().size(), 1);
+        const QVariantMap next = rig->store.ahead().value("next").toMap();
+        QCOMPARE(next.value("title").toString(), QStringLiteral("Trip"));
+        QCOMPARE(next.value("timeLabel").toString(), QStringLiteral("All day"));
+        QVERIFY(next.value("dayLabel").toString().startsWith(QLocale().toString(QDate::currentDate().addDays(2), QStringLiteral("dddd"))));
+        QVERIFY(rig->store.ahead().value("rest").toList().isEmpty());
+    }
+
+    // What waits on the person: the asks first, then trouble, not good news.
+    void needsLeadWithTheAskThenTrouble()
+    {
+        startDemoAt(QTime(15, 10));
+        const auto kinds = [this] {
+            QStringList out;
+            for (const QVariant &v : rig->store.needs())
+                out << v.toMap().value("kind").toString();
+            return out;
+        };
+        QCOMPARE(kinds(), (QStringList{"ask", "blocked", "status"}));
+        const QVariantMap ask = rig->store.needs().first().toMap();
+        QCOMPARE(ask.value("count").toInt(), 2);
+        QCOMPARE(ask.value("title").toString(), QStringLiteral("GitHub watcher asks"));
+        QCOMPARE(ask.value("detail").toString(), QStringLiteral("Ship McFly v2.3 to TestFlight?"));
+        for (const QVariant &v : rig->store.needs())
+            for (const char *field : {"kind", "id", "icon", "title", "detail", "color", "count", "screen", "segment", "board", "itemId"})
+                QVERIFY2(v.toMap().contains(field), field);
+        // Dismissed, a callout goes and the next one down takes its place.
+        QCOMPARE(rig->store.highlights().size(), 5);
+        rig->store.dismiss(QStringLiteral("blocked:demo-project-onyx"), QStringLiteral("Onyx"));
+        QCOMPARE(kinds(), (QStringList{"ask", "status"}));
+        QCOMPARE(rig->store.highlights().size(), 5);
+        QCOMPARE(rig->store.highlights().last().toMap().value("kind").toString(), QStringLiteral("mover"));
+        // With one still dismissed, a minute that changes nothing says nothing.
+        QSignalSpy changed(&rig->store, &FeedStore::highlightsChanged);
+        rig->store.dismiss(QStringLiteral("nothing:here"), QString());
+        QCOMPARE(changed.count(), 0);
+        // Both answered: the ask leaves too.
+        rig->store.answer(rig->store.asks().first().toMap().value("id").toString(), QStringLiteral("Hold"));
+        rig->store.answer(rig->store.asks().first().toMap().value("id").toString(), QStringLiteral("Chips"));
+        QCOMPARE(kinds(), (QStringList{"status"}));
+    }
+
+    // Later on a question: the next one leads, and half an hour on it is back.
+    void aQuestionPutOffComesBack()
+    {
+        startDemoAt(QTime(15, 10, 59, 900)); // (just before a minute, so the tick comes soon)
+        const QVariant first = rig->store.asks().first().toMap().value("id");
+        rig->store.putOffAsk(first.toString());
+        QCOMPARE(rig->store.asks().size(), 1);
+        QCOMPARE(rig->store.needs().first().toMap().value("count").toInt(), 1);
+        QVERIFY(rig->store.needs().first().toMap().value("id") != first);
+        QSignalSpy ticked(&rig->store, &FeedStore::nowAngleChanged);
+        m_fake = QDateTime(m_fake.date(), QTime(15, 39, 59, 900));
+        QTRY_VERIFY_WITH_TIMEOUT(ticked.count() >= 1, 3000);
+        QCOMPARE(rig->store.asks().size(), 1);
+        m_fake = QDateTime(m_fake.date(), QTime(15, 41));
+        QTRY_COMPARE_WITH_TIMEOUT(rig->store.asks().size(), 2, 3000);
+        QCOMPARE(rig->store.needs().first().toMap().value("id"), first);
+    }
+
+    // One that closes in twenty minutes is asked again in ten, not when it's too late.
+    void aQuestionPutOffIsAskedAgainBeforeItCloses()
+    {
+        startLive();
+        m_fake = QDateTime(QDate::currentDate(), QTime(14, 20));
+        rig->store.setClock([this]() { return m_fake; });
+        QString closes = iso(m_fake.addSecs(20 * 60));
+        m_server.route("/rest/v1/asks", [&closes](const Request &) {
+            return json(rows({QJsonObject{{"id", "k1"}, {"agent_id", "a1"}, {"question", "Ship it?"}, {"choices", QJsonArray{"Yes", "No"}},
+                                          {"expires_at", closes}, {"created_at", closes}}}));
+        });
+        rig->store.refresh();
+        QTRY_COMPARE(rig->store.asks().size(), 1);
+        rig->store.putOffAsk(QStringLiteral("k1"));
+        QCOMPARE(rig->store.asks().size(), 0);
+        m_fake = m_fake.addSecs(11 * 60);
+        rig->store.refresh();
+        QTRY_COMPARE(rig->store.asks().size(), 1);
+        // Put off again, for half of the nine minutes left; then its agent wants
+        // the answer in two: it's asked now, not after it has closed.
+        rig->store.putOffAsk(QStringLiteral("k1"));
+        QCOMPARE(rig->store.asks().size(), 0);
+        closes = iso(m_fake.addSecs(2 * 60));
+        rig->store.refresh();
+        QTRY_COMPARE(rig->store.asks().size(), 1);
+    }
+
+    // The short lists the pages open on.
+    void quotesAndProjectsHaveAShortList()
+    {
+        startDemoAt(QTime(15, 10));
+        QStringList groups;
+        for (const QVariant &v : rig->store.quoteGroups()) {
+            const QVariantMap g = v.toMap();
+            QStringList symbols;
+            for (const QVariant &q : g.value("quotes").toList())
+                symbols << q.toMap().value("symbol").toString();
+            QCOMPARE(g.value("count").toInt(), symbols.size());
+            groups << g.value("id").toString() + QLatin1Char(':') + symbols.join(QLatin1Char('+'));
+        }
+        QCOMPARE(groups, (QStringList{"held:SPY+AAPL+NVDA+MSFT", "watching:TSLA+BTC-USD"}));
+        QCOMPARE(rig->store.movers().size(), 1);
+        QCOMPARE(rig->store.movers().first().toMap().value("itemId").toString(), QStringLiteral("TSLA"));
+        // Blocked, then the newest changes; the one that's done stays out.
+        QStringList keys;
+        for (const QVariant &v : rig->store.currentProjects())
+            keys << v.toMap().value("key").toString();
+        QCOMPARE(keys, (QStringList{"onyx", "mcfly", "pulse", "holiday", "homestead"}));
+    }
+
+    // The words the lists show are made here, not in QML.
+    void listsSayItInOneLine()
+    {
+        startDemoAt(QTime(15, 10));
+        QHash<QString, QString> lines;
+        for (const QVariant &v : rig->store.projects())
+            lines.insert(v.toMap().value("key").toString(), v.toMap().value("line").toString());
+        QCOMPARE(lines.value("onyx"), QStringLiteral("Blocked in App Review for 5 days"));
+        QCOMPARE(lines.value("mcfly"), QStringLiteral("Next: Ship the dashboards screen"));
+        QCOMPARE(lines.value("homestead"), QStringLiteral("Paused in Launch, 4 of 4"));
+        QCOMPARE(lines.value("taxes"), QStringLiteral("Filed and paid"));
+        QCOMPARE(rig->store.projects().first().toMap().value("byline").toString(), QStringLiteral("Blocked · Code · GitHub watcher"));
+        // The stories under the lead: all of them but that one.
+        const QVariantMap news = rig->store.news();
+        const QVariantList others = news.value("others").toList();
+        QCOMPARE(others.size(), rig->store.stories().size() - 1);
+        for (const QVariant &v : others)
+            QVERIFY(v.toMap().value("headline") != news.value("hero").toMap().value("headline"));
+        QCOMPARE(rig->store.calendarTrouble(), QStringLiteral("Family didn't sync: the link answered 404; it may have been reset"));
+    }
+
+    // An agent's next step can be a paragraph: a row gets its first sentence.
+    void aLongNextStepIsCutAtItsFirstSentence()
+    {
+        m_server.route("/rest/v1/projects", [](const Request &) {
+            const auto project = [](const char *id, const char *next) {
+                return QJsonObject{{"id", id}, {"agent_id", "a1"}, {"key", id}, {"name", id}, {"status", "active"}, {"next_step", next},
+                                   {"updated_at", iso(QDateTime::currentDateTime())}, {"project_updates", QJsonArray{}}};
+            };
+            return json(rows({project("p1", "Ship it to the Pi. Then watch the heat for a day."), project("p2", "Ask Dr. Reyes for the scan; book a slot"),
+                              project("p3", "Fix the header\n\n- one\n- two")}));
+        });
+        startLive();
+        QTRY_COMPARE(rig->store.projects().size(), 3);
+        QStringList said;
+        for (const QVariant &v : rig->store.projects())
+            said << v.toMap().value("line").toString();
+        QCOMPARE(said, (QStringList{"Next: Ship it to the Pi.", "Next: Ask Dr. Reyes for the scan", "Next: Fix the header"}));
+    }
+
+    // "Now" mixes the paused ones with the active: each says it is paused.
+    void aPausedProjectSaysSo()
+    {
+        m_server.route("/rest/v1/projects", [](const Request &) {
+            const auto project = [](const char *id, const QJsonArray &stages, const QJsonValue &stage, const QJsonValue &next, const QJsonValue &progress, const QJsonArray &updates) {
+                return QJsonObject{{"id", id}, {"agent_id", "a1"}, {"key", id}, {"name", id}, {"status", "paused"}, {"stages", stages}, {"stage", stage},
+                                   {"next_step", next}, {"progress", progress}, {"updated_at", iso(QDateTime::currentDateTime())}, {"project_updates", updates}};
+            };
+            const QJsonValue none(QJsonValue::Null);
+            const QJsonArray update{QJsonObject{{"id", "u1"}, {"kind", "note"}, {"text", "Sent the draft."}, {"happened_at", iso(QDateTime::currentDateTime())}}};
+            return json(rows({project("p1", {}, none, "Get the key", none, {}), project("p2", {}, none, none, none, update), project("p3", {}, none, none, 62, {}),
+                              project("p4", {"Plan", "Ship"}, none, none, none, {}), project("p5", {"Plan", "Ship"}, "Ship", none, none, {}), project("p6", {}, none, none, none, {})}));
+        });
+        startLive();
+        QTRY_COMPARE(rig->store.projects().size(), 6);
+        QStringList said;
+        for (const QVariant &v : rig->store.projects())
+            said << v.toMap().value("line").toString();
+        QCOMPARE(said, (QStringList{"Paused. Next: Get the key", "Paused. Sent the draft.", "Paused. 62% done", "Paused. Not started, 2 stages", "Paused in Ship, 2 of 2", "Paused"}));
+    }
+
+    void aBlockedProjectSaysWhatItWaitsFor()
+    {
+        m_server.route("/rest/v1/projects", [](const Request &) {
+            const auto project = [](const char *id, const QJsonArray &stages, const QJsonValue &stage, const QJsonValue &next) {
+                return QJsonObject{{"id", id}, {"agent_id", "a1"}, {"key", id}, {"name", id}, {"status", "blocked"}, {"stages", stages}, {"stage", stage},
+                                   {"next_step", next}, {"updated_at", iso(QDateTime::currentDateTime())}, {"project_updates", QJsonArray{}}};
+            };
+            const QJsonValue none(QJsonValue::Null);
+            return json(rows({project("p1", {"Plan", "Ship"}, none, "Get the key"), project("p2", {"Plan", "Ship"}, "Plan", "Get the key"),
+                              project("p3", {}, none, "Get the key"), project("p4", {"Plan", "Ship"}, none, none)}));
+        });
+        startLive();
+        QTRY_COMPARE(rig->store.projects().size(), 4);
+        QStringList said;
+        for (const QVariant &v : rig->store.projects())
+            said << v.toMap().value("line").toString();
+        QCOMPARE(said, (QStringList{"Blocked. Next: Get the key", "Blocked in Plan", "Blocked. Next: Get the key", "Blocked"}));
+    }
+
+    void overlapsAndBrokenCalendarsAreNamed()
+    {
+        const QDateTime noon(QDate::currentDate().addDays(1), QTime(12, 0));
+        m_server.route("/rest/v1/events", [noon](const Request &) {
+            const auto event = [&](const char *id, const char *title, int fromMin, int toMin) {
+                return QJsonObject{{"id", id}, {"agent_id", "a1"}, {"calendar", "Work"}, {"external_id", id}, {"title", title}, {"all_day", false},
+                                   {"starts_at", iso(noon.addSecs(fromMin * 60))}, {"ends_at", iso(noon.addSecs(toMin * 60))}};
+            };
+            return json(rows({event("a", "Review", 0, 60), event("b", "Call", 30, 60), event("c", "Walk", 60, 90), event("d", "Dinner", 300, 360)}));
+        });
+        m_server.route("/rest/v1/rpc/list_calendar_sources", [](const Request &) {
+            return json(R"([{"name":"Work","enabled":true,"last_error":"404"},{"name":"Old","enabled":false,"last_error":"gone"},{"name":"School","enabled":true,"last_error":"timed out"},{"name":"Home","enabled":true,"last_error":null}])");
+        });
+        startLive();
+        QTRY_COMPARE(rig->store.calendarSources().size(), 4);
+        QTRY_COMPARE(rig->store.events().size(), 4);
+        QStringList said;
+        const QVariantMap tomorrow = rig->store.eventDays().at(1).toMap();
+        for (const QVariant &v : tomorrow.value("events").toList())
+            said << v.toMap().value("clashLabel").toString();
+        QCOMPARE(said, (QStringList{"Overlaps Call", "Overlaps Review", "Back to back", ""}));
+        QCOMPARE(tomorrow.value("loadLabel").toString(), QStringLiteral("Busiest 12:00 pm – 1:30 pm, 1 conflict, 1 back to back"));
+        // One that's switched off has nothing to say.
+        QCOMPARE(rig->store.calendarTrouble(), QStringLiteral("Work and 1 more didn't sync"));
+    }
+
+    // Calendar's days: the week whatever is on it, later days with something
+    // on, and each said in full: the date, the counts, the places.
+    void calendarDaysAreShaped()
+    {
+        const QDate today = QDate::currentDate();
+        m_server.route("/rest/v1/events", [today](const Request &) {
+            const auto event = [&](const char *id, int day, QTime from, int minutes, const char *location) {
+                const QDateTime start(today.addDays(day), from);
+                return QJsonObject{{"id", id}, {"agent_id", "a1"}, {"calendar", "Work"}, {"external_id", id}, {"title", id}, {"all_day", minutes == 0 && from == QTime(0, 0)},
+                                   {"starts_at", iso(start)}, {"ends_at", iso(minutes ? start.addSecs(minutes * 60) : from == QTime(0, 0) ? start.addDays(1) : start)},
+                                   {"location", location}};
+            };
+            return json(rows({event("Trip", 1, QTime(0, 0), 0, "Lisbon"), event("Call", 1, QTime(15, 0), 30, "https://us02web.zoom.us/j/88?pwd=x"),
+                              event("Review", 1, QTime(16, 0), 60, "Room 4, https://meet.google.com/abc"), event("Post", 1, QTime(18, 0), 0, "https://www.example.org/a"),
+                              event("Board", 9, QTime(9, 0), 60, "")}));
+        });
+        m_server.route("/rest/v1/todos", [today](const Request &) {
+            return json(rows({QJsonObject{{"id", "t1"}, {"agent_id", "a1"}, {"kind", "todo"}, {"title", "Renew"}, {"notes", QJsonValue::Null},
+                                          {"due_at", iso(today.addDays(1).startOfDay())}, {"all_day", true}, {"done_at", QJsonValue::Null}},
+                              QJsonObject{{"id", "t2"}, {"agent_id", "a1"}, {"kind", "todo"}, {"title", "Taxes"}, {"notes", QJsonValue::Null},
+                                          {"due_at", iso(today.addDays(12).startOfDay())}, {"all_day", true}, {"done_at", QJsonValue::Null}}}));
+        });
+        startLive();
+        QTRY_COMPARE(rig->store.events().size(), 5);
+        const QVariantList days = rig->store.eventDays();
+        QCOMPARE(days.size(), 9);
+        const auto at = [&](int i, const char *key) { return days.at(i).toMap().value(QLatin1String(key)).toString(); };
+        for (int i = 0; i < 7; ++i) {
+            QCOMPARE(at(i, "day"), today.addDays(i).toString(Qt::ISODate));
+            QCOMPARE(at(i, "number"), QString::number(today.addDays(i).day()));
+            QCOMPARE(at(i, "countLabel"), i == 1 ? QStringLiteral("4 events, 1 to do") : QString());
+        }
+        QCOMPARE(at(0, "name"), QStringLiteral("Today"));
+        QCOMPARE(at(1, "heading"), QStringLiteral("Tomorrow"));
+        QCOMPARE(at(2, "heading"), QLocale().toString(today.addDays(2), QStringLiteral("dddd")));
+        QCOMPARE(at(1, "line"), QStringLiteral("Trip, Call, Review, Post, Renew"));
+        QCOMPARE(at(7, "heading"), QLocale().toString(today.addDays(9), QStringLiteral("dddd, MMMM d")));
+        QCOMPARE(at(7, "countLabel"), QStringLiteral("1 event"));
+        QCOMPARE(at(8, "day"), today.addDays(12).toString(Qt::ISODate)); // only something to do
+        QCOMPARE(at(8, "countLabel"), QStringLiteral("1 to do"));
+
+        QStringList said;
+        for (const QVariant &v : days.at(1).toMap().value("events").toList()) {
+            const QVariantMap e = v.toMap();
+            said << QStringList{e.value("startLabel").toString(), e.value("endLabel").toString(), e.value("timeLabel").toString(), e.value("line").toString()}.join(QLatin1Char('|'));
+        }
+        QCOMPARE(said, (QStringList{"All day||All day|Work, Lisbon", "3:00 pm|3:30 pm|3:00 pm – 3:30 pm|Work, Zoom",
+                                    "4:00 pm|5:00 pm|4:00 pm – 5:00 pm|Work, Room 4", "6:00 pm||6:00 pm|Work, example.org"}));
+    }
+
+    void currentProjectsStopAtTwelve()
+    {
+        m_server.route("/rest/v1/projects", [](const Request &) {
+            const QDateTime now = QDateTime::currentDateTime();
+            QJsonArray all;
+            for (int i = 0; i < 40; ++i) // a day apart from i = 20 on; two blocked, however old
+                all.append(QJsonObject{{"id", QStringLiteral("p%1").arg(i)}, {"key", QStringLiteral("k%1").arg(i)}, {"name", QStringLiteral("P%1").arg(i)},
+                                       {"status", i >= 38 ? "blocked" : "active"}, {"sort_order", 40 - i}, {"project_updates", QJsonArray()},
+                                       {"updated_at", iso(now.addSecs(i < 20 ? -60 * (i + 1) : -86400 * (i - 10)))}});
+            return json(rows(all));
+        });
+        startLive();
+        QTRY_COMPARE(rig->store.projects().size(), 40);
+        QStringList names;
+        for (const QVariant &v : rig->store.currentProjects())
+            names << v.toMap().value("name").toString();
+        QCOMPARE(names, (QStringList{"P39", "P38", "P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9"}));
     }
 
     void highlightsMoveWithTheMinute()
@@ -1585,19 +2075,20 @@ private slots:
         QJsonArray all;
         for (const QJsonArray &a : {series("api.latency", "ms", {100, 102, 99, 101, 100, 98, 103, 100, 101, 180}, QJsonValue::Null),
                                     series("orders.open", "", {20, 20, 20, 20, 20, 20, 20, 20, 20, 23}, 15),
-                                    series("signups", "", {10, 30, 12, 28, 15, 25, 11, 29, 14, 24}, 15)})
+                                    series("signups", "", {10, 30, 12, 28, 15, 25, 11, 29, 14, 24}, 15),
+                                    series("visits", "", {3, 4, 5}, QJsonValue::Null)})
             for (const QJsonValue &v : a)
                 all.append(v);
         m_server.route("/rest/v1/metric_settings", [](const Request &) {
-            return json(R"([{"key":"api.latency","label":"API latency","group_name":"Ops","sort_order":0,"hidden":false},{"key":"orders.open","label":"Open orders","group_name":"Store","sort_order":1,"hidden":false},{"key":"signups","label":"Signups","group_name":"Store","sort_order":2,"hidden":false}])");
+            return json(R"([{"key":"api.latency","label":"API latency","group_name":"Ops","sort_order":0,"hidden":false},{"key":"orders.open","label":"Open orders","group_name":"Store","sort_order":1,"hidden":false},{"key":"signups","label":"Signups","group_name":"Store","sort_order":2,"hidden":false},{"key":"visits","label":"Visits","group_name":"Store","sort_order":3,"hidden":false}])");
         });
         m_server.route("/rest/v1/metrics", [all](const Request &) { return json(rows(all)); });
         startLive();
-        QTRY_COMPARE(rig->store.metrics().size(), 3);
+        QTRY_COMPARE(rig->store.metrics().size(), 4);
+        QCOMPARE(rig->store.metrics().at(3).toMap().value("usualLabel").toString(), QStringLiteral("4")); // no half a visit between 3 and 4
         const QVariantMap latency = rig->store.metrics().at(0).toMap();
         QVERIFY(latency.value("anomaly").toBool());
         QCOMPARE(latency.value("usualLabel").toString(), QStringLiteral("100 ms"));
-        QCOMPARE(latency.value("goodDirection").toString(), QStringLiteral("down"));
         QCOMPARE(latency.value("trend").toString(), QStringLiteral("up"));
         QVERIFY(!latency.value("good").toBool());
         QVERIFY(rig->store.metrics().at(1).toMap().value("anomaly").toBool());
@@ -1631,10 +2122,11 @@ private slots:
         QCOMPARE(spy.value("lowLabel").toString(), QStringLiteral("$660.00"));
         QCOMPARE(spy.value("highLabel").toString(), QStringLiteral("$668.42"));
         QCOMPARE(spy.value("rangePos").toDouble(), 1.0);
-        QVERIFY(spy.value("fresh").toBool());
-        QVERIFY(qAbs(spy.value("heat").toDouble() - 8.42 / 660 * 100 / 3) < 1e-9);
+        const QVariantMap kept = spy.value("ranges").toList().value(0).toMap();
+        QCOMPARE(kept.value("label").toString(), QStringLiteral("Last 2 prices"));
+        QCOMPARE(kept.value("highLabel").toString(), QStringLiteral("$668.42"));
+        QCOMPARE(kept.value("pos").toDouble(), 1.0);
         QCOMPARE(spy.value("swingPct").toDouble(), 0.0); // two closes: no usual swing yet
-        QVERIFY(!spy.value("bigMove").toBool());
         QVERIFY(!spy.contains("good")); // quotes keep up/down
         // First sight: no change to animate.
         QCOMPARE(rig->store.quote("AAPL").value("changedMs").toLongLong(), 0);
@@ -1645,19 +2137,19 @@ private slots:
         QCOMPARE(breadth.value("flat").toInt(), 0);
         QCOMPARE(breadth.value("total").toInt(), 2);
         QCOMPARE(breadth.value("label").toString(), QStringLiteral("2 up"));
+        const QString line = breadth.value("line").toString();
+        QVERIFY2(line.startsWith("As of ") && line.endsWith(" · 2 up"), qPrintable(line));
 
         const QVariantMap sales = rig->store.metrics().at(0).toMap();
         QCOMPARE(sales.value("lowLabel").toString(), QStringLiteral("$3,800"));
         QCOMPARE(sales.value("highLabel").toString(), QStringLiteral("$4,280"));
         QCOMPARE(sales.value("rangePos").toDouble(), 1.0);
-        QCOMPARE(sales.value("goodDirection").toString(), QStringLiteral("up"));
+        QCOMPARE(sales.value("ranges").toList().value(0).toMap().value("label").toString(), QStringLiteral("Last 2 values"));
         QCOMPARE(sales.value("trend").toString(), QStringLiteral("up")); // from the agent's percentage alone
         QVERIFY(sales.value("good").toBool());
-        QVERIFY(sales.value("fresh").toBool());
         QVERIFY(sales.value("anomaly").toBool()); // two points, a 12.5% jump
         QCOMPARE(sales.value("usualLabel").toString(), QStringLiteral("$3,800"));
         const QVariantMap p95 = rig->store.metrics().at(1).toMap();
-        QCOMPARE(p95.value("goodDirection").toString(), QStringLiteral("down")); // ms, and a p95
         QCOMPARE(p95.value("trend").toString(), QStringLiteral("down"));
         QVERIFY(p95.value("good").toBool()); // latency falling is good news
         QVERIFY(!p95.value("anomaly").toBool());
@@ -1693,14 +2185,13 @@ private slots:
         QCOMPARE(rig->store.quote("AAPL").value("changedMs").toLongLong(), stamped);
     }
 
-    void briefsSplitPointsFromParagraphs()
+    void briefsKeepTheirPoints()
     {
         startDemoAt(QTime(12, 0));
         QVariantMap morning;
         for (const QVariant &v : rig->store.briefs())
             if (v.toMap().value("title").toString() == QLatin1String("Morning briefing"))
                 morning = v.toMap();
-        QCOMPARE(morning.value("paragraphs").toStringList(), (QStringList{"Three things for today.", "Have a good one."}));
         QCOMPARE(morning.value("bullets").toStringList().size(), 3);
         QCOMPARE(morning.value("bullets").toStringList().first(), QStringLiteral("The Fed minutes land at 1 PM CT; markets are pricing a hold."));
 
@@ -1713,7 +2204,6 @@ private slots:
         startLive();
         QTRY_COMPARE(rig->store.briefs().size(), 1);
         const QVariantMap brief = rig->store.briefs().first().toMap();
-        QCOMPARE(brief.value("paragraphs").toStringList(), (QStringList{"Intro line.", "Outro."}));
         QCOMPARE(brief.value("bullets").toStringList(), (QStringList{"First point carries on", "Second point", "Third"}));
     }
 
@@ -1742,6 +2232,7 @@ private slots:
             {"Leading", "- a\n- b\n\nSo what"},
             {"Heading", "## Heading\nText\n\n- x\n\n1. one\n2. two"},
             {"Fenced", "Run:\n\n```\n- not a point\n\nstill code\n```\n\n- a point"},
+            {"Titled", "# Morning\n\nRates **held** at 4 * 2 (_as expected_), see [the note](https://x.y/z).\nMore to come\n\nRest"},
         };
         m_server.route("/rest/v1/briefs", [bodies](const Request &) {
             QJsonArray out;
@@ -1751,15 +2242,24 @@ private slots:
             return json(rows(out));
         });
         startLive();
-        QTRY_COMPARE(rig->store.briefs().size(), 4);
+        QTRY_COMPARE(rig->store.briefs().size(), 5);
         QHash<QString, QVariantList> blocks;
-        for (const QVariant &v : rig->store.briefs())
+        QHash<QString, QString> summary;
+        for (const QVariant &v : rig->store.briefs()) {
             blocks.insert(v.toMap().value("title").toString(), v.toMap().value("blocks").toList());
+            summary.insert(v.toMap().value("title").toString(), v.toMap().value("summary").toString());
+        }
         QCOMPARE(blocks.value("Grouped"), (QVariantList{paragraph("**Markets**"), points({"SPY flat"}), paragraph("**Tech**"),
                                                         points({"Apple tonight after the bell"})}));
         QCOMPARE(blocks.value("Leading"), (QVariantList{points({"a", "b"}), paragraph("So what")}));
         QCOMPARE(blocks.value("Heading"), (QVariantList{paragraph("## Heading\nText"), points({"x"}), paragraph("1. one\n2. two")}));
         QCOMPARE(blocks.value("Fenced"), (QVariantList{paragraph(bodies.at(3).second)}));
+        // A card or a row says how it starts in plain words, none of the marks.
+        QCOMPARE(summary.value("Grouped"), QStringLiteral("Markets: SPY flat"));
+        QCOMPARE(summary.value("Leading"), QStringLiteral("a. b"));
+        QCOMPARE(summary.value("Heading"), QStringLiteral("Heading: Text"));
+        QCOMPARE(summary.value("Fenced"), QStringLiteral("Run:"));
+        QCOMPARE(summary.value("Titled"), QStringLiteral("Morning: Rates held at 4 * 2 (as expected), see the note. More to come"));
     }
 
     void boardLayoutPacksWithoutHoles()
@@ -1775,7 +2275,8 @@ private slots:
         const QVariantList ops = rig->store.boardLayout(0, 6);
         const QVariantMap health = ops.at(0).toMap();
         QCOMPARE(health.value("kind").toString(), QStringLiteral("health"));
-        QCOMPARE(health.value("indexes").toList(), (QVariantList{0, 1, 2}));
+        QCOMPARE(health.value("index").toInt(), 0);
+        QCOMPARE(health.value("indexes").toList(), (QVariantList{2, 1, 0})); // what is down first
         QCOMPARE(health.value("colSpan").toInt(), 6);
         QCOMPARE(health.value("state").toString(), QStringLiteral("down"));
         QCOMPARE(health.value("stateColor").toString(), QStringLiteral("#F07F5A"));
@@ -1849,6 +2350,30 @@ private slots:
         QCOMPARE(health.value("row").toInt(), 2);
         QCOMPARE(health.value("summary").toString(), QStringLiteral("All OK"));
         QCOMPARE(health.value("state").toString(), QStringLiteral("ok"));
+    }
+
+    // Money has its sign in front, a count says how far along it is.
+    void boardNumbersReadAsPeopleWriteThem()
+    {
+        m_server.route("/rest/v1/dashboards", [](const Request &) {
+            auto widget = [](const char *type, double value, const char *unit, const QJsonValue &max = {}) {
+                return QJsonObject{{"type", type}, {"label", "x"}, {"value", value}, {"unit", unit}, {"max", max}};
+            };
+            return json(rows({QJsonObject{{"id", "d1"}, {"agent_id", "a2"}, {"key", "ops"}, {"title", "Ops"}, {"sort_order", 0}, {"hidden", false},
+                                          {"updated_at", iso(QDateTime::currentDateTime())},
+                                          {"widgets", QJsonArray{widget("metric", -1250.5, "$"), widget("metric", 4280, "USD"), widget("metric", 1200000, "€"),
+                                                                 widget("metric", -5, "ms"), widget("metric", 99.98, "%"),
+                                                                 widget("progress", 14, "", 20), widget("progress", 700, "£", 1000)}}}}));
+        });
+        startLive();
+        QTRY_COMPARE(rig->store.dashboards().size(), 1);
+        QStringList values, shares;
+        for (const QVariant &v : rig->store.dashboards().first().toMap().value("widgets").toList()) {
+            values << v.toMap().value("valueLabel").toString();
+            shares << v.toMap().value("fractionLabel").toString();
+        }
+        QCOMPARE(values, (QStringList{"−$1,250.50", "$4,280", "€1.2M", "−5 ms", "99.98%", "14 / 20", "£700 / £1,000"}));
+        QCOMPARE(shares, (QStringList{"", "", "", "", "", "70%", "70%"}));
     }
 
     // Many statuses don't squeeze into one row: the strip wraps into rows
@@ -1986,7 +2511,7 @@ private:
             const int row = e.value("row").toInt(), col = e.value("col").toInt();
             const int colSpan = e.value("colSpan").toInt(), rowSpan = e.value("rowSpan").toInt();
             QVERIFY(colSpan >= 1 && rowSpan >= 1 && col >= 0 && col + colSpan <= columns);
-            QCOMPARE(e.value("index").toInt(), e.value("indexes").toList().first().toInt());
+            QVERIFY(e.value("indexes").toList().contains(e.value("index").toInt()));
             for (int y = row; y < row + rowSpan; ++y)
                 for (int x = col; x < col + colSpan; ++x)
                     ++cover[y * columns + x];

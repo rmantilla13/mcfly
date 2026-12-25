@@ -303,7 +303,7 @@ else
     echo "Keeping your own /etc/asound.conf"
 fi
 # Full volume on this panel's HDMI speakers is mostly hiss. Start lower;
-# the gear menu can turn them off or up. A volume set later is kept.
+# the screen's settings can turn them off or up. A volume set later is kept.
 sudo mkdir -p /etc/wireplumber/wireplumber.conf.d
 sudo tee /etc/wireplumber/wireplumber.conf.d/50-mcfly.conf >/dev/null <<'WP'
 # Written by McFly install-pi.sh. 0.5 is loud enough for a video without
@@ -514,7 +514,7 @@ else
         echo "  journalctl -u mcfly-display -b --no-pager   systemd's lines: why it did not start or stopped" >&2
     fi
 fi
-echo "On the screen, the gear icon changes Wi-Fi, speaker volume, and can restart or reboot."
+echo "On the screen, More > Settings changes Wi-Fi, speaker volume, and can restart or reboot."
 echo "Logs only (does not start the screen):  journalctl -t mcfly-display -f"
 if [ "$with_voice" = "1" ]; then
     echo "Voice logs:              journalctl -u mcfly-voice -f"

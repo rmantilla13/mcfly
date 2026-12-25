@@ -144,7 +144,9 @@ Item {
             height: parent.height - y
             clip: true
             cellWidth: width / columns
-            cellHeight: Math.round((cellWidth - game.gap) * 0.72) + 52 + game.gap
+            // The picture, then its name and how far it is.
+            readonly property real words: Math.ceil((Theme.fontSm + Theme.fontXs) * 1.25) + 8
+            cellHeight: Math.round((cellWidth - game.gap) * 0.72) + words + game.gap
             boundsBehavior: Flickable.StopAtBounds
             model: board.picturesIn(game.category)
             delegate: Item {
@@ -153,25 +155,21 @@ Item {
                 width: shelf.cellWidth
                 height: shelf.cellHeight
 
-                Rectangle {
+                Item {
                     id: card
                     readonly property real done: game.share(game.progress[thumb.pictureId])
                     objectName: "picture:" + slot.modelData
                     width: slot.width - game.gap
                     height: slot.height - game.gap
-                    radius: Theme.radius
-                    color: Theme.surface
                     scale: cardTap.pressed ? 0.97 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.quick } }
 
                     Rectangle {
                         id: frame
-                        x: 8
-                        y: 8
-                        width: parent.width - 16
-                        height: Math.round(card.width * 0.72) - 8
+                        width: parent.width
+                        height: Math.round(width * 0.72)
                         radius: Theme.radiusSm
-                        color: Theme.dark ? Theme.background : Theme.sunken
+                        color: Theme.dark ? Theme.surface : Theme.sunken
                         ColorByNumberBoard {
                             id: thumb
                             anchors.fill: parent
@@ -183,23 +181,20 @@ Item {
                         }
                     }
                     Label {
-                        x: 14
-                        y: frame.y + frame.height + 8
-                        width: parent.width - 28 - status.width
+                        id: name
+                        y: frame.height + 8
+                        width: parent.width
                         text: thumb.title
                         color: Theme.text
                         font.pixelSize: Theme.fontSm
                         font.weight: Font.DemiBold
-                        elide: Text.ElideRight
+                        wrapMode: Text.WordWrap
                     }
                     Label {
-                        id: status
-                        x: parent.width - 14 - width
-                        y: frame.y + frame.height + 8
-                        text: card.done >= 1 ? qsTr("Done") : card.done > 0 ? qsTr("%1%").arg(Math.floor(card.done * 100)) : ""
+                        y: name.y + name.height
+                        text: card.done >= 1 ? qsTr("Done") : card.done > 0 ? qsTr("%1% painted").arg(Math.floor(card.done * 100)) : ""
                         color: card.done >= 1 ? Theme.success : Theme.textMuted
-                        font.pixelSize: Theme.fontSm
-                        font.weight: Font.DemiBold
+                        font.pixelSize: Theme.fontXs
                     }
                     TapHandler { id: cardTap; onTapped: game.open(slot.modelData) }
                 }
@@ -218,7 +213,7 @@ Item {
             x: 0
             y: 0
             width: game.side ? Math.min(game.height, game.width - 300 - game.gap) : game.width
-            height: game.side ? game.height : Math.max(0, game.height - 64 - game.gap - 64 - game.gap)
+            height: game.side ? game.height : Math.max(0, game.height - 64 - game.gap - 68 - game.gap)
             radius: Theme.radius
             color: Theme.dark ? Theme.surface : Theme.sunken
             clip: true
@@ -301,22 +296,21 @@ Item {
                 id: tools
                 spacing: 12
                 IconButton { objectName: "tap:gallery"; icon: "grid"; onClicked: game.showGallery() }
+                IconButton { objectName: "tap:zoomin"; icon: "plus"; onClicked: board.zoomIn() }
+                // Only once there's something to zoom out of; their places
+                // are kept, so nothing beside them moves.
                 IconButton {
                     objectName: "tap:zoomout"
                     icon: "minus"
                     enabled: board.canZoomOut
+                    opacity: enabled ? 1 : 0
                     onClicked: board.zoomOut()
-                }
-                IconButton {
-                    objectName: "tap:zoomin"
-                    icon: "plus"
-                    enabled: board.canZoomIn
-                    onClicked: board.zoomIn()
                 }
                 IconButton {
                     objectName: "tap:fit"
                     icon: "photo" // the whole picture
                     enabled: board.canZoomOut
+                    opacity: enabled ? 1 : 0
                     onClicked: board.fit()
                 }
             }
@@ -330,15 +324,17 @@ Item {
                 color: Theme.text
                 font.pixelSize: Theme.fontMd
                 font.weight: Font.DemiBold
-                elide: Text.ElideRight
+                wrapMode: Text.WordWrap
+                horizontalAlignment: game.side ? Text.AlignLeft : Text.AlignRight
             }
 
             // The colours: tap one, and its cells light up on the picture.
             Flow {
                 id: swatches
                 visible: !board.done
+                x: 4 // the chosen one's ring
                 y: game.side ? caption.y + caption.height + game.gap : tools.height + game.gap
-                width: panel.width
+                width: panel.width - 8
                 spacing: 8
                 Repeater {
                     model: board.colors
@@ -354,7 +350,6 @@ Item {
                         color: modelData.color
                         border.width: 1
                         border.color: Theme.divider
-                        opacity: finished ? 0.35 : 1
                         scale: swatchTap.pressed ? 0.94 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.quick } }
                         // The chosen colour: a ring around it.

@@ -158,19 +158,22 @@ add_test(NAME tst_motion COMMAND tst_motion)
 set_tests_properties(tst_motion PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic")
 
 # The screens' motion and layouts (Home, Boards, Briefs) against the real
-# store at a fixed time of day: the reveal, the insight line, Home's
-# countdown and now marker, board tiles from boardLayout, the Briefs outline,
-# the nav's thinking ring, Setup's ambient loops, the ask card and the Ask
+# store at a fixed time of day: the reveal, Home's
+# countdown and what is ahead, board tiles from boardLayout, the Briefs outline,
+# the nav, More and Projects, Setup's ambient loops, the question sheet and the Ask
 # panel's chips.
 mcfly_test_qml_module(${CMAKE_CURRENT_BINARY_DIR}/qml-screens
     Theme.qml Glass.qml components/Lens.qml components/Icon.qml components/IconButton.qml components/PillButton.qml
     components/SpectrumGlow.qml components/GradientTile.qml components/Sparkline.qml
-    components/Ring.qml components/StatusDot.qml components/MotionClock.qml components/Reveal.qml components/InsightLine.qml
+    components/Ring.qml components/StatusDot.qml components/MotionClock.qml components/Reveal.qml
     components/HealthStrip.qml components/SuggestionChips.qml components/FocusFlickable.qml
     components/QrPanel.qml components/EmptyState.qml components/ScreenHeader.qml components/ChipRow.qml
-    components/MasterDetail.qml components/Tag.qml components/NavRail.qml components/FluxMark.qml components/Wordmark.qml components/FormField.qml
-    screens/HomeScreen.qml screens/DashboardsScreen.qml screens/BriefsScreen.qml screens/HomeAssistant.qml
+    components/MasterDetail.qml components/PushedPage.qml components/Tag.qml components/NavRail.qml components/FluxMark.qml components/Wordmark.qml components/FormField.qml
+    components/ListRow.qml components/RowList.qml components/SectionLabel.qml components/NoticeCard.qml components/NextCard.qml
+    components/NeedsList.qml components/Glances.qml components/AskPill.qml components/SegmentedControl.qml components/IntradayChart.qml
+    screens/HomeScreen.qml screens/DashboardsScreen.qml screens/BriefsScreen.qml screens/HomeAssistant.qml screens/HomeBento.qml
     screens/SetupScreen.qml screens/AskCard.qml screens/AssistantPanel.qml screens/MessagesScreen.qml screens/MessageCard.qml
+    screens/MoreScreen.qml screens/ReminderCard.qml screens/ProjectsScreen.qml screens/MarketsScreen.qml screens/CalendarScreen.qml
     screensaver/ScreenSaver.qml screensaver/AmbientSaver.qml screensaver/ClockSaver.qml screensaver/HeadlinesSaver.qml
     screensaver/SaverBase.qml screensaver/NextLine.qml screensaver/PosterSaver.qml screensaver/SplitSaver.qml screensaver/DayLineSaver.qml screensaver/BentoSaver.qml screensaver/DialSaver.qml screensaver/TickerSaver.qml
     components/Backdrop.qml components/AuroraGlow.qml components/Weather.qml)
@@ -202,8 +205,9 @@ set_tests_properties(tst_screens PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscre
 mcfly_test_qml_module(${CMAKE_CURRENT_BINARY_DIR}/qml-article
     Theme.qml Glass.qml components/Lens.qml components/Icon.qml components/IconButton.qml components/ChipRow.qml
     components/Tag.qml components/Reveal.qml components/FocusFlickable.qml components/QrPanel.qml
-    components/EmptyState.qml components/ScreenHeader.qml components/StoryCard.qml components/MotionClock.qml
-    screens/NewsScreen.qml)
+    components/EmptyState.qml components/ScreenHeader.qml
+    components/PillButton.qml components/ListRow.qml components/RowList.qml components/SectionLabel.qml components/MasterDetail.qml components/PushedPage.qml
+    components/SegmentedControl.qml screens/NewsScreen.qml)
 qt_add_executable(tst_article tst_article.cpp FakeServer.h
     ../src/models/ArticleReader.h ../src/models/ArticleReader.cpp
     ../src/models/FeedStore.h     ../src/models/FeedStore.cpp
@@ -292,7 +296,8 @@ set_tests_properties(tst_perfmonitor PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=off
 mcfly_test_qml_module(${CMAKE_CURRENT_BINARY_DIR}/qml-settings
     Theme.qml Glass.qml components/Lens.qml components/Icon.qml components/IconButton.qml
     components/PillButton.qml components/Toggle.qml components/FocusFlickable.qml components/QrPanel.qml
-    components/TabStrip.qml screens/SettingsSheet.qml)
+    components/TabStrip.qml components/ListRow.qml components/RowList.qml components/SectionLabel.qml components/ScreenHeader.qml
+    components/ChipRow.qml components/SegmentedControl.qml components/EmptyState.qml screens/SettingsSheet.qml)
 qt_add_executable(tst_settings tst_settings.cpp
     ../src/models/FeedStore.h  ../src/models/FeedStore.cpp
     ../src/models/Assistant.h  ../src/models/Assistant.cpp

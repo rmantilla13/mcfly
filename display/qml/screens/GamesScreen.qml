@@ -4,9 +4,9 @@ import QtQuick.Layouts
 import McFly
 import McFly.Core
 
-// Games: a card per game; tapping one runs it full screen, over the nav
-// too, with an X to close it and how to play and where it comes from behind
-// the info button. 2048, Same Game and Maroon in
+// Games: a picture per game with its name and how many can play; tapping one
+// runs it full screen, over the nav too, with an X to close it, and what it is,
+// how to play and where it comes from behind the info button. 2048, Same Game and Maroon in
 // Trouble are open-source games; Traffic Jam plays on open-source Rush Hour
 // logic with levels made for McFly; tic-tac-toe and four in a row are our
 // own. All of these but four in a row are the homeOS wall display's Games
@@ -36,8 +36,9 @@ Item {
     readonly property Item game: loader.item
     // How to play, over the open game.
     property bool howToOpen: false
-    // A card's height: two rows and a part of the next on every panel.
-    readonly property int cardHeight: Theme.wide ? 380 : Theme.tall ? 300 : Theme.mini ? 128 : 280
+    // A card's height, the picture and the words under it: two rows and a
+    // part of the next show on the landscape panels, four on Tall.
+    readonly property int cardHeight: Theme.wide ? 380 : Theme.tall ? 256 : Theme.mini ? 136 : 254
 
     // `source` is the game's QML; `size` is a fixed-size game's own size,
     // scaled up to fit the stage (the rest fill it); `art` is the card picture.
@@ -55,7 +56,7 @@ Item {
             title: qsTr("Tic-tac-toe"),
             tagline: qsTr("Three in a row wins."),
             howTo: qsTr("Take turns tapping a square. The first to get three in a row, across, down or corner to corner, wins. Play someone at the screen, or play McFly: Easy is beatable, Hard never loses."),
-            players: qsTr("1–2 players"),
+            players: qsTr("1 or 2 players"),
             credit: qsTr("Made for McFly."),
             source: "../games/TicTacToe.qml",
             art: artTicTacToe
@@ -64,7 +65,7 @@ Item {
             title: qsTr("Four in a Row"),
             tagline: qsTr("Drop the discs, line up four."),
             howTo: qsTr("Take turns tapping a column to drop a disc into it. The first to line up four, across, down or corner to corner, wins. Play someone at the screen, or play McFly: Easy is beatable, Hard looks several moves ahead."),
-            players: qsTr("1–2 players"),
+            players: qsTr("1 or 2 players"),
             credit: qsTr("Made for McFly."),
             source: "../games/FourInARow.qml",
             art: artFourInARow
@@ -82,7 +83,7 @@ Item {
             title: "Same Game",
             tagline: qsTr("Clear the board one color at a time."),
             howTo: qsTr("Tap a group of two or more matching blocks to clear it. Bigger groups score more. Play alone, take turns with someone across the board, relax in Zen or solve puzzles."),
-            players: qsTr("1–2 players"),
+            players: qsTr("1 or 2 players"),
             credit: qsTr("Same Game, a Qt demo by The Qt Company. BSD-3-Clause."),
             source: "../../games/samegame/samegame.qml",
             size: Qt.size(320, 480),
@@ -101,7 +102,7 @@ Item {
         {
             title: qsTr("Scoop Shop"),
             tagline: qsTr("Serve every order before they give up."),
-            howTo: qsTr("Pick who works the counter: Pip the penguin or Lotl the axolotl. Each customer's ticket shows their order: a cone or a cup, the scoops from the bottom up, and any toppings. Tap the pieces to build it, then tap the customer to hand it over. Right and quick scores more. A wrong order, or a customer who runs out of patience, costs a heart; lose three and the shop closes. Every five served it gets busier, and new flavours and toppings join the menu."),
+            howTo: qsTr("Pick who works the counter: Pip the penguin or Lotl the axolotl. Each customer's ticket shows their order: a cone or a cup, the scoops from the bottom up, and any toppings. Tap the pieces to build it, then tap the customer to hand it over. Right and quick scores more. A wrong order, or a customer who runs out of patience, costs a heart; lose three and the shop closes. Every five served it gets busier, and new flavors and toppings join the menu."),
             players: qsTr("1 player"),
             credit: qsTr("Made for McFly, Pip and Lotl too."),
             source: "../games/ScoopShop.qml",
@@ -119,7 +120,7 @@ Item {
         {
             title: qsTr("Color by Number"),
             tagline: qsTr("Fill in the picture, one number at a time."),
-            howTo: qsTr("Pick a picture, then a colour: its number lights up on the picture. Tap or sweep across those cells to fill them in. Only cells with that number take the colour, so a sweep can't go wrong. Tap a cell with another number to switch to its colour. Zoom in with + and −, and drag from any other cell to move around. Your pictures are saved as you go."),
+            howTo: qsTr("Pick a picture, then a color: its number lights up on the picture. Tap or sweep across those cells to fill them in. Only cells with that number take the color, so a sweep can't go wrong. Tap a cell with another number to switch to its color. Zoom in with + and −, and drag from any other cell to move around. Your pictures are saved as you go."),
             players: qsTr("1 player"),
             credit: qsTr("Made for McFly, after Araib Karim's Color by Number for iOS. The pictures are ours."),
             source: "../games/ColorByNumber.qml",
@@ -128,7 +129,7 @@ Item {
         {
             title: qsTr("Solitaire"),
             tagline: qsTr("The classic patience, a tap a move."),
-            howTo: qsTr("Build each suit up from the ace to the king on the four piles at the top right. In the seven columns, a card goes on one a rank higher in the other colour, and only a king, or a run under one, goes in an empty column. Tap a card to move it, and every card on it, to the best place it can go. Tap the deck to turn over one card, or three; when it runs out, tap it to turn the pile back over. Undo takes back a move. Once every card is face up, the rest go home on their own. Your game is saved as you go."),
+            howTo: qsTr("Build each suit up from the ace to the king on the four piles at the top right. In the seven columns, a card goes on one a rank higher in the other color, and only a king, or a run under one, goes in an empty column. Tap a card to move it, and every card on it, to the best place it can go. Tap the deck to turn over one card, or three; when it runs out, tap it to turn the pile back over. Undo takes back a move. Once every card is face up, the rest go home on their own. Your game is saved as you go."),
             players: qsTr("1 player"),
             credit: qsTr("Klondike, a traditional card game. Made for McFly, the cards too."),
             source: "../games/Solitaire.qml",
@@ -138,7 +139,7 @@ Item {
             title: qsTr("Pairs"),
             tagline: qsTr("Turn two cards over and find the pairs."),
             howTo: qsTr("Every picture is on two cards, face down. Turn two over: a pair stays up and you go again, and two that don't match turn back, so remember where they were. Play alone and clear the board in as few turns as you can, take turns with someone at the screen, or play McFly: Easy forgets, Hard remembers everything it has seen. Pick 12, 16 or 20 cards."),
-            players: qsTr("1–2 players"),
+            players: qsTr("1 or 2 players"),
             credit: qsTr("A traditional memory game. Made for McFly, with Color by Number's pictures."),
             source: "../games/Pairs.qml",
             art: artPairs
@@ -147,7 +148,7 @@ Item {
             title: qsTr("Dots and Boxes"),
             tagline: qsTr("Close a box to claim it."),
             howTo: qsTr("Take turns drawing a line between two dots side by side: tap near where it should go. Draw the fourth side of a box to claim it, then go again. The most boxes wins. Play someone at the screen, or play McFly: Easy is beatable, Hard knows how to play the chains."),
-            players: qsTr("1–2 players"),
+            players: qsTr("1 or 2 players"),
             credit: qsTr("A traditional pencil-and-paper game. Made for McFly."),
             source: "../games/DotsAndBoxes.qml",
             art: artDots
@@ -180,11 +181,10 @@ Item {
         ScreenHeader {
             Layout.fillWidth: true
             title: qsTr("Games")
-            subtitle: qsTr("Puzzles and games for a break")
         }
 
-        // Fixed-height cards, scrolling: two rows show, and the top of the
-        // next one says there are more.
+        // Cards of one height, scrolling: the top of the next row says there
+        // are more.
         FocusFlickable {
             id: list
             Layout.fillWidth: true
@@ -197,13 +197,13 @@ Item {
                 // From the list's width, not the grid's own.
                 readonly property real cardWidth: (list.width - (columns - 1) * columnSpacing) / columns
                 width: list.width
-                columns: Theme.tall ? 2 : 3
+                columns: Theme.wide ? 4 : Theme.tall ? 2 : 3
                 rowSpacing: Theme.spacing
                 columnSpacing: Theme.spacing
 
                 Repeater {
                     model: games.catalog
-                    delegate: Rectangle {
+                    delegate: Item {
                         id: card
                         required property var modelData
                         required property int index
@@ -211,8 +211,6 @@ Item {
                         objectName: "card:" + modelData.title
                         width: cards.cardWidth
                         height: games.cardHeight
-                        radius: Theme.radius
-                        color: Theme.surface
                         opacity: rv.at(index)
                         scale: cardTap.pressed ? 0.97 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.quick } }
@@ -220,35 +218,27 @@ Item {
 
                         ColumnLayout {
                             anchors.fill: parent
-                            anchors.margins: Theme.mini ? 10 : Theme.compact ? 14 : 20
-                            spacing: Theme.mini ? 4 : 6
+                            spacing: 0
 
                             Loader {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                Layout.bottomMargin: Theme.mini ? 2 : 6
+                                Layout.bottomMargin: Theme.mini ? 6 : 10
                                 sourceComponent: card.modelData.art
                             }
-                            RowLayout {
+                            Label {
                                 Layout.fillWidth: true
-                                spacing: 8
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: card.modelData.title
-                                    color: Theme.text
-                                    font.pixelSize: Theme.mini ? Theme.fontSm : Theme.compact ? Theme.fontMd : Theme.fontLg
-                                    font.weight: Font.DemiBold
-                                    elide: Text.ElideRight
-                                }
-                                Tag { visible: !Theme.mini; text: card.modelData.players }
+                                text: card.modelData.title
+                                color: Theme.text
+                                font.pixelSize: Theme.fontMd - 2
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.WordWrap
                             }
                             Label {
-                                visible: !Theme.mini
                                 Layout.fillWidth: true
-                                text: card.modelData.tagline
+                                text: card.modelData.players
                                 color: Theme.textMuted
-                                font.pixelSize: Theme.compact ? Theme.fontXs : Theme.fontSm
-                                elide: Text.ElideRight
+                                font.pixelSize: Theme.fontSm
                             }
                         }
                         // A flick of the list cancels the tap.
@@ -383,7 +373,7 @@ Item {
         id: artColors
         Rectangle {
             radius: Theme.radiusSm
-            color: Theme.dark ? Theme.background : Theme.sunken
+            color: Theme.sunken
             ColorByNumberBoard {
                 anchors.fill: parent
                 anchors.margins: 10
@@ -401,7 +391,7 @@ Item {
         id: art2048
         Rectangle {
             radius: Theme.radiusSm
-            color: "#faf8ef"
+            color: Theme.dark ? Theme.sunken : "#faf8ef" // the light one glares at night
             Grid {
                 id: mini
                 readonly property real cell: Math.min(parent.width, parent.height) * 0.3
@@ -432,11 +422,11 @@ Item {
         id: artSameGame
         Rectangle {
             radius: Theme.radiusSm
-            color: "#ececec"
+            color: Theme.dark ? Theme.sunken : "#ececec"
             Column {
                 anchors.centerIn: parent
                 // The pictures are drawn at their own size: shrink to the card.
-                scale: Math.min(1, (parent.height - 8) / Math.max(1, implicitHeight), (parent.width - 8) / Math.max(1, implicitWidth))
+                scale: Math.min(parent.height * 0.75 / Math.max(1, implicitHeight), parent.width * 0.75 / Math.max(1, implicitWidth))
                 spacing: 18
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -472,7 +462,7 @@ Item {
             }
             Image {
                 anchors.centerIn: parent
-                width: Math.min(parent.width * 0.9, sourceSize.width)
+                width: Math.min(parent.width * 0.9, parent.height * 0.9 * sourceSize.width / Math.max(1, sourceSize.height))
                 height: width * sourceSize.height / Math.max(1, sourceSize.width)
                 source: Qt.resolvedUrl("../../games/maroon/content/gfx/logo.png")
             }
@@ -575,6 +565,8 @@ Item {
         id: artSolitaire
         Rectangle {
             id: felt
+            // In software, one picture: turned suits leave marks outside the list.
+            layer.enabled: GraphicsInfo.api === GraphicsInfo.Software
             radius: Theme.radiusSm
             color: Theme.sunken
             readonly property real cardHeight: Math.min(height * 0.7, width / 4.2 * 1.4)
@@ -746,7 +738,7 @@ Item {
             color: Theme.text
             font.pixelSize: Theme.fontLg
             font.weight: Font.DemiBold
-            elide: Text.ElideRight
+            wrapMode: Text.WordWrap
         }
         IconButton {
             id: quit
@@ -818,42 +810,61 @@ Item {
                 border.color: Theme.background
             }
 
-            // How to play and where the game comes from, over the game.
+            // What the game is, how to play and where it comes from, over the
+            // game. Any tap closes it, and so does the button a kid looks for.
             Rectangle {
+                id: rules
                 anchors.fill: parent
                 visible: opacity > 0
                 opacity: games.howToOpen ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: Theme.smooth } }
-                radius: Theme.radius
-                color: Theme.surface
+                color: Theme.background
                 // Keep taps from reaching the game underneath.
                 MouseArea { anchors.fill: parent; onClicked: games.howToOpen = false }
                 ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: Theme.spacing + 8
-                    spacing: 16
+                    id: rulesText
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: Math.min(parent.width, Theme.readWidth)
+                    spacing: Theme.mini ? 6 : 16
                     Label {
                         Layout.fillWidth: true
+                        visible: !full.alongTop // the name is over the game there
                         text: games.openGame ? games.openGame.title : ""
                         color: Theme.text
                         font.pixelSize: Theme.fontLg
                         font.weight: Font.DemiBold
-                        elide: Text.ElideRight
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: games.openGame ? games.openGame.tagline : ""
+                        color: Theme.text
+                        font.pixelSize: Theme.fontMd
+                        font.weight: Font.Medium
+                        wrapMode: Text.WordWrap
                     }
                     Label {
                         Layout.fillWidth: true
                         text: games.openGame ? games.openGame.howTo : ""
                         color: Theme.text
-                        font.pixelSize: Theme.fontSm
-                        lineHeight: 1.2
+                        font.pixelSize: Theme.fontMd - 2
+                        lineHeight: Theme.mini ? 1.15 : 1.3
                         wrapMode: Text.WordWrap
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: games.openGame ? games.openGame.credit : ""
+                        text: games.openGame ? qsTr("%1. %2").arg(games.openGame.players).arg(games.openGame.credit) : ""
                         color: Theme.textMuted
                         font.pixelSize: Theme.fontXs
                         wrapMode: Text.WordWrap
+                    }
+                    PillButton {
+                        objectName: "game:play"
+                        Layout.topMargin: Theme.mini ? 4 : 8
+                        text: qsTr("Play")
+                        onClicked: games.howToOpen = false
                     }
                     Item { Layout.fillHeight: true }
                 }

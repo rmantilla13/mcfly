@@ -158,6 +158,15 @@ Item {
 
     Component.onCompleted: load(restore())
 
+    // At the open end of the buttons, and only while there's a move to take
+    // back; its place is kept, so nothing beside it moves.
+    component UndoButton: IconButton {
+        icon: "undo"
+        enabled: game.moves > 0 && !game.solved
+        opacity: enabled ? 1 : 0
+        onClicked: game.undo()
+    }
+
     // ---- Header: in a row over the lot, or in two rows beside it
     GridLayout {
         id: header
@@ -212,12 +221,7 @@ Item {
                 font.weight: Font.DemiBold
             }
         }
-        Item { visible: !game.side; implicitWidth: 4 }
-        IconButton {
-            icon: "undo"
-            enabled: game.moves > 0 && !game.solved
-            onClicked: game.undo()
-        }
+        UndoButton { visible: !game.side }
         IconButton {
             icon: "refresh"
             onClicked: game.load(game.level)
@@ -228,6 +232,7 @@ Item {
             ink: Theme.text
             onClicked: game.pickerOpen = true
         }
+        UndoButton { visible: game.side }
     }
 
     // ---- Board
@@ -389,7 +394,7 @@ Item {
             Rectangle {
                 id: solvedCard
                 anchors.centerIn: parent
-                width: Math.min(parent.width * 0.86, 520)
+                width: Math.max(Math.min(parent.width * 0.86, 520), solvedButtons.implicitWidth + 48)
                 height: solvedColumn.implicitHeight + 64
                 radius: Theme.radius
                 color: Theme.surface
@@ -405,7 +410,7 @@ Item {
                 ColumnLayout {
                     id: solvedColumn
                     anchors.centerIn: parent
-                    width: parent.width - 64
+                    width: parent.width - 48
                     spacing: 14
                     Label {
                         Layout.alignment: Qt.AlignHCenter
@@ -431,6 +436,7 @@ Item {
                         font.pixelSize: Theme.fontSm
                     }
                     RowLayout {
+                        id: solvedButtons
                         Layout.alignment: Qt.AlignHCenter
                         Layout.topMargin: 8
                         spacing: 16
@@ -479,7 +485,14 @@ Item {
                     color: Theme.textMuted
                     font.pixelSize: Theme.fontSm
                 }
-                IconButton { icon: "close"; onClicked: game.pickerOpen = false }
+                // Not a second X beside the one that closes the game.
+                PillButton {
+                    Layout.leftMargin: 12
+                    text: qsTr("Back")
+                    fill: Theme.surface
+                    ink: Theme.text
+                    onClicked: game.pickerOpen = false
+                }
             }
 
             GridView {
@@ -487,7 +500,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                readonly property int columns: 8
+                readonly property int columns: Theme.tall ? 5 : 8
                 cellWidth: width / columns
                 cellHeight: Math.min(cellWidth, 110)
                 model: game.levelCount
@@ -511,7 +524,7 @@ Item {
 
                         Label {
                             anchors.centerIn: parent
-                            anchors.verticalCenterOffset: -6
+                            anchors.verticalCenterOffset: -10
                             text: tile.index + 1
                             color: Theme.text
                             font.pixelSize: Theme.fontMd
@@ -520,10 +533,10 @@ Item {
                         Label {
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 8
+                            anchors.bottomMargin: 4
                             text: tile.done ? "★".repeat(game.stars(game.best[tile.index], tile.par)) : ""
                             color: Theme.warning
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fontXs
                         }
                         // Difficulty, as a dot in the corner.
                         Rectangle {

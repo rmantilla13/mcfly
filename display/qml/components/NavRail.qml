@@ -1,144 +1,62 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import QtQuick.Shapes
 import McFly
 import McFly.Core
 
-// The navigation: one model, two shapes. A rail down the left (Wide and
-// Compact) with icon + label items, or, with `horizontal`, a bar along the
-// bottom (Mini and Tall) of icon-only slots where the active one widens to
-// show its label. The active item is a glass pill (Lens) that glides along
-// the rail, bending the aura the rail shows faintly beneath it. While McFly
-// is `thinking` (an answer on its way, the panel shut), a ring in the voice
-// glow's colours turns around the Ask button.
+// The navigation: five places, on every panel. A rail down the left (Wide and
+// Compact) or, with `horizontal`, a bar along the bottom (Mini and Tall); the
+// same five slots share its length, an icon over its word in each, and a slot
+// takes taps across all of it. A page that isn't one of the five is reached
+// through More, which stays lit while it shows. The lit place is a glass pill
+// (Lens) that glides along. While McFly is `thinking` (an answer on its way,
+// the assistant shut), a ring in the voice glow's colours turns round Ask.
 Rectangle {
     id: rail
+    // The page showing (Main.qml's indexes).
     property int currentIndex: 0
     property bool horizontal: false
     property bool thinking: false
-    // A count on an item, by index (Messages' unread replies): a dot with it.
+    // The assistant is up: Ask is the lit place.
+    property bool asking: false
+    // Counts by page index (Messages' unread, Home's open questions). Not
+    // drawn on the lit place, which says it itself.
     property var badges: ({})
     signal selected(int index)
-    signal settingsRequested()
     signal askRequested()
 
+    // `screen` is a page index; Ask has none.
     readonly property var items: [
-        { icon: "home",     label: qsTr("Home") },
-        { icon: "brief",    label: qsTr("Briefs") },
-        { icon: "chart",    label: qsTr("Markets") },
-        { icon: "news",     label: qsTr("News") },
-        { icon: "chores",   label: qsTr("Projects") },
-        { icon: "grid",     label: qsTr("Boards") },
-        { icon: "calendar", label: qsTr("Calendar") },
-        { icon: "games",    label: qsTr("Games") },
-        { icon: "chat",     label: qsTr("Messages") }
+        { screen: 0,  icon: "home",     label: qsTr("Home") },
+        { screen: 6,  icon: "calendar", label: qsTr("Calendar") },
+        { screen: 8,  icon: "chat",     label: qsTr("Messages") },
+        { screen: -1, icon: "sparkle",  label: qsTr("Ask") },
+        { screen: 9,  icon: "grid",     label: qsTr("More") }
     ]
-    // The bar's slots: 64 px where they fit, narrower where they don't (the
-    // 720 px Touch Display 2), so every item, the divider and the three
-    // buttons share the width with room for the active item's label.
-    // The rail's round buttons: a disc smaller than a touch target, each in a
-    // slot a touch target tall that it takes taps across (IconButton.hitMargin),
-    // so the three sit apart and the rail fits 800 px with room to spare.
-    readonly property real buttonSize: Theme.compact ? 44 : 52
-    readonly property real barSlot: Math.max(44, Math.min(64, Math.floor((width - 16 - 17 - 3 * 64 - (items.length + 3) * 2 - 72) / items.length)))
-
-    color: Theme.surface
-
-    // The aura, faint and still, for the pill to bend (Glass.qml). Cached as
-    // a quarter-size layer: it only redraws while the palette fades.
-    Lens {
-        anchors.fill: parent
-        kind: "wash"
-        radius: 0
-        layer.enabled: !fallback
-        layer.smooth: true
-        layer.textureSize: Qt.size(Math.ceil(width / 4), Math.ceil(height / 4))
+    readonly property int lit: {
+        const at = items.findIndex(i => i.screen === (asking ? -1 : currentIndex))
+        return at >= 0 ? at : items.length - 1
     }
 
-    // Highlight that glides to the active item: clear glass over the aura.
+    // The slots: an equal share of the bar, or of the rail up to a comfortable
+    // reach apart, the group in its middle.
+    readonly property real slot: horizontal ? width / items.length
+                                            : Math.min(Theme.wide ? 168 : 140, (height - 2 * 16) / items.length)
+    readonly property real start: horizontal ? 0 : (height - slot * items.length) / 2
+    readonly property size plate: horizontal ? Qt.size(Math.min(slot - 12, 132), height - 12)
+                                             : Theme.wide ? Qt.size(136, 112) : Qt.size(104, 96)
+
+    color: Theme.background
+
     Lens {
-        id: pill
         kind: "active"
-        readonly property Item target: rail.horizontal
-            ? (barItems.count > 0 && barRow.width > 0 ? barItems.itemAt(rail.currentIndex) : null)
-            : (railItems.count > 0 && column.height > 0 ? railItems.itemAt(rail.currentIndex) : null)
-        readonly property Item host: rail.horizontal ? barRow : column
-        x: target ? host.x + target.x : 0
-        y: target ? host.y + target.y : 0
-        width: target ? target.width : 0
-        height: target ? target.height : 0
-        radius: rail.horizontal ? 24 : 26
+        width: rail.plate.width
+        height: rail.plate.height
+        radius: rail.horizontal ? 22 : 28
+        x: rail.horizontal ? rail.slot * (rail.lit + 0.5) - width / 2 : (rail.width - width) / 2
+        y: rail.horizontal ? (rail.height - height) / 2 : rail.start + rail.slot * (rail.lit + 0.5) - height / 2
         Behavior on y { enabled: !rail.horizontal; SpringAnimation { spring: 5; damping: 0.36; epsilon: 0.4 } }
         Behavior on x { enabled: rail.horizontal; SpringAnimation { spring: 5; damping: 0.36; epsilon: 0.4 } }
-        Behavior on width { enabled: rail.horizontal; NumberAnimation { duration: Theme.smooth; easing.type: Easing.OutCubic } }
-    }
-
-    // One item: the icon and, in the rail or while active in the bar, the label.
-    component NavItem: Rectangle {
-        objectName: "navItem"
-        required property var modelData
-        required property int index
-        readonly property bool active: index === rail.currentIndex
-        readonly property bool showLabel: !rail.horizontal || active
-        readonly property real labelWidth: itemLabel.implicitWidth
-        radius: 24
-        color: "transparent"
-        scale: navTap.pressed ? 0.94 : 1
-        Behavior on scale { NumberAnimation { duration: Theme.quick } }
-
-        // Rail: icon over label. Bar: icon beside the label.
-        Grid {
-            id: inner
-            anchors.centerIn: parent
-            columns: rail.horizontal ? 2 : 1
-            rows: rail.horizontal ? 1 : 2
-            verticalItemAlignment: Grid.AlignVCenter
-            horizontalItemAlignment: Grid.AlignHCenter
-            spacing: rail.horizontal ? 8 : (Theme.compact ? 3 : 6)
-            Icon {
-                name: modelData.icon
-                size: Theme.compact ? 24 : 30
-                color: active ? Glass.ink : Theme.textMuted
-                Behavior on color { ColorAnimation { duration: Theme.quick } }
-            }
-            Label {
-                id: itemLabel
-                visible: showLabel
-                text: modelData.label
-                font.pixelSize: Theme.compact ? 13 : 14
-                font.weight: active ? Font.DemiBold : Font.Medium
-                color: active ? Glass.ink : Theme.textMuted
-                Behavior on color { ColorAnimation { duration: Theme.quick } }
-            }
-        }
-        // The count, on the icon's top right corner.
-        Rectangle {
-            readonly property int count: rail.badges[index] || 0
-            visible: count > 0
-            x: inner.x + (rail.horizontal ? 18 : inner.width / 2 + 6)
-            y: inner.y - 6
-            width: Math.max(height, badgeLabel.implicitWidth + 10)
-            height: 22
-            radius: height / 2
-            color: Theme.danger
-            Label {
-                id: badgeLabel
-                anchors.centerIn: parent
-                text: parent.count > 9 ? "9+" : parent.count
-                color: "white"
-                font.pixelSize: 12
-                font.weight: Font.Bold
-            }
-        }
-        TapHandler { id: navTap; onTapped: rail.selected(index) }
-    }
-
-    component NavButton: IconButton {
-        implicitWidth: rail.horizontal ? 56 : rail.buttonSize
-        implicitHeight: implicitWidth
-        iconSize: rail.horizontal ? 24 : (Theme.compact ? 20 : 22)
-        hitMargin: rail.horizontal ? 0 : (Theme.touchTarget - rail.buttonSize) / 2
     }
 
     // A ring that fades from nothing into the voice spectrum, turning once
@@ -149,9 +67,6 @@ Rectangle {
         id: thinkingRing
         objectName: "thinkingRing"
         readonly property real thickness: 3
-        // Under the button: whatever the renderer makes of the ring's hole,
-        // the button's own disc covers the middle.
-        z: -1
         opacity: rail.thinking ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.enter; easing.type: Easing.InOutSine } }
@@ -192,109 +107,79 @@ Rectangle {
         }
     }
 
-    // ---- The rail
-    ColumnLayout {
-        id: column
-        visible: !rail.horizontal
-        anchors.fill: parent
-        anchors.topMargin: Theme.compact ? 12 : 24
-        anchors.bottomMargin: Theme.compact ? 12 : 24
-        // Nine items a touch target tall abut on the 800 px compact panel.
-        spacing: Theme.compact ? 0 : 8
+    Repeater {
+        model: rail.items
+        delegate: Item {
+            id: place
+            required property var modelData
+            required property int index
+            readonly property bool active: index === rail.lit
+            readonly property bool ask: modelData.screen < 0
+            readonly property color ink: active ? Glass.ink : Theme.textMuted
+            objectName: ask ? "railAsk" : "navItem"
+            x: rail.horizontal ? rail.slot * index : 0
+            y: rail.horizontal ? 0 : rail.start + rail.slot * index
+            width: rail.horizontal ? rail.slot : rail.width
+            height: rail.horizontal ? rail.height : rail.slot
+            scale: tap.pressed ? 0.95 : 1
+            Behavior on scale { NumberAnimation { duration: Theme.quick } }
 
-        Repeater {
-            id: railItems
-            model: rail.horizontal ? [] : rail.items
-            delegate: NavItem {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: Theme.compact ? 80 : 96
-                // Nine items, a touch target tall, and the three buttons fit
-                // the 800 px compact panel; 84 on a 1080 px wall.
-                Layout.preferredHeight: Theme.compact ? 64 : 84
+            Column {
+                id: face
+                anchors.centerIn: parent
+                spacing: rail.horizontal ? 3 : Theme.wide ? 10 : 7
+                Icon {
+                    id: glyph
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    name: place.modelData.icon
+                    size: rail.horizontal ? 26 : Theme.wide ? 36 : 30
+                    color: place.ink
+                    Behavior on color { ColorAnimation { duration: Theme.quick } }
+                }
+                Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: place.modelData.label
+                    color: place.ink
+                    font.pixelSize: rail.horizontal && Theme.mini ? Theme.fontXs : Theme.wide ? Theme.fontSm : 18
+                    font.weight: place.active ? Font.DemiBold : Font.Medium
+                    Behavior on color { ColorAnimation { duration: Theme.quick } }
+                }
             }
-        }
-
-        Item { Layout.fillHeight: true }
-
-        // Ask, Settings and Sleep: a disc to each touch-target slot.
-        ColumnLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: Theme.touchTarget - rail.buttonSize
-
-            // Ask McFly (typed or spoken).
-            NavButton {
-                id: railAsk
-                objectName: "railAsk"
-                Layout.alignment: Qt.AlignHCenter
-                icon: "sparkle"
-                kind: "active"
-                fill: Theme.accentSoft
-                ink: Glass.ink
-                onClicked: rail.askRequested()
-                ThinkingRing { anchors.centerIn: parent; width: railAsk.width + 10; height: width }
+            Loader {
+                active: place.ask
+                x: face.x + glyph.x + glyph.width / 2 - width / 2
+                y: face.y + glyph.y + glyph.height / 2 - height / 2
+                width: glyph.width + 22
+                height: width
+                sourceComponent: ThinkingRing {}
             }
-            NavButton {
-                objectName: "railSettings"
-                Layout.alignment: Qt.AlignHCenter
-                icon: "settings"
-                fill: Theme.surfaceAlt
-                ink: Theme.textMuted
-                onClicked: rail.settingsRequested()
+            // The count, on the glyph's top right corner.
+            Rectangle {
+                objectName: "badge"
+                readonly property int count: place.ask || place.active ? 0 : rail.badges[place.modelData.screen] || 0
+                visible: count > 0
+                x: face.x + glyph.x + glyph.width - 8
+                y: face.y - 10
+                width: Math.max(height, badgeLabel.implicitWidth + 14)
+                height: 26
+                radius: height / 2
+                color: Theme.danger
+                Label {
+                    id: badgeLabel
+                    anchors.centerIn: parent
+                    text: parent.count > 9 ? "9+" : parent.count
+                    color: "white"
+                    font.pixelSize: 16
+                    font.weight: Font.Bold
+                }
             }
-            // Show the screen saver right away.
-            NavButton {
-                objectName: "railSleep"
-                Layout.alignment: Qt.AlignHCenter
-                icon: "moon"
-                fill: Theme.surfaceAlt
-                ink: Theme.textMuted
-                onClicked: Device.sleepNow()
-            }
+            TapHandler { id: tap; onTapped: place.ask ? rail.askRequested() : rail.selected(place.modelData.screen) }
         }
     }
 
-    // ---- The bar: slots that abut (barSlot, 64 px where there is room), the
-    // active one wide enough for its label, a divider, then the three buttons
-    // in their own 64 px slots. Never more than the bar is wide: on the
-    // 720-wide Touch Display 2 the slots narrow to about 50 px, and the bar
-    // sits centred on 800.
-    Row {
-        id: barRow
-        visible: rail.horizontal
-        anchors.centerIn: parent
-        spacing: 2
-
-        Repeater {
-            id: barItems
-            model: rail.horizontal ? rail.items : []
-            delegate: NavItem {
-                width: active ? Math.min(rail.barSlot + 72, rail.barSlot + labelWidth + 8) : rail.barSlot
-                height: 64
-                Behavior on width { NumberAnimation { duration: Theme.smooth; easing.type: Easing.OutCubic } }
-            }
-        }
-        Item {
-            width: 17; height: 64
-            Rectangle { anchors.centerIn: parent; width: 1; height: 32; color: Theme.divider }
-        }
-        Item {
-            width: 64; height: 64
-            NavButton { anchors.centerIn: parent; icon: "sparkle"; kind: "active"; fill: Theme.accentSoft; ink: Glass.ink; onClicked: rail.askRequested() }
-            ThinkingRing { anchors.centerIn: parent; width: 64; height: 64 }
-        }
-        Item {
-            width: 64; height: 64
-            NavButton { anchors.centerIn: parent; icon: "settings"; fill: Theme.surfaceAlt; ink: Theme.textMuted; onClicked: rail.settingsRequested() }
-        }
-        Item {
-            width: 64; height: 64
-            NavButton { anchors.centerIn: parent; icon: "moon"; fill: Theme.surfaceAlt; ink: Theme.textMuted; onClicked: Device.sleepNow() }
-        }
-    }
     // A hairline over the bar, so it reads as a shelf under the page.
     Rectangle {
         visible: rail.horizontal
-        anchors.top: parent.top
         width: parent.width
         height: 1
         color: Theme.divider

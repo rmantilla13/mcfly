@@ -73,6 +73,8 @@ SaverBase {
                     text: s.thenLine
                     color: s.inkMuted
                     font.pixelSize: Theme.fontMd - 2
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 3
                     elide: Text.ElideRight
                 }
             }
@@ -122,8 +124,7 @@ SaverBase {
     component Kicker: Label {
         Layout.fillWidth: true
         font.pixelSize: Theme.mini ? Theme.fontXs : Theme.fontSm
-        font.weight: Font.Bold
-        font.letterSpacing: 1.3
+        font.weight: Font.DemiBold
         elide: Text.ElideRight
     }
     component Title: Label {
@@ -153,7 +154,7 @@ SaverBase {
         ColumnLayout {
             spacing: Theme.mini ? 6 : 14
             Kicker {
-                text: (s.brief.agentName + " · " + s.brief.whenLabel).toUpperCase()
+                text: s.brief.agentName + " · " + s.brief.whenLabel
                 color: s.tone(s.brief.agentColor || Theme.accent, s.cardMuted, s.inkNight)
             }
             Title { text: s.brief.title || "" }
@@ -164,7 +165,7 @@ SaverBase {
         id: marketsPage
         ColumnLayout {
             spacing: Theme.mini ? 6 : 16
-            Kicker { text: qsTr("MARKETS"); color: s.tone(Theme.success, s.cardMuted, s.inkNight) }
+            Kicker { text: qsTr("Markets"); color: s.tone(Theme.success, s.cardMuted, s.inkNight) }
             Repeater {
                 model: s.tickers.slice(0, Theme.mini ? 3 : 5)
                 delegate: RowLayout {
@@ -178,10 +179,10 @@ SaverBase {
                         color: s.cardMuted
                         font.pixelSize: Theme.mini ? Theme.fontMd : Theme.fontLg
                         horizontalAlignment: Text.AlignRight
-                        elide: Text.ElideLeft
                     }
                     Label {
-                        Layout.preferredWidth: Theme.mini ? 84 : 120
+                        // At least as wide as most of them, so the prices line up.
+                        Layout.preferredWidth: Math.max(implicitWidth, font.pixelSize * 3.7)
                         horizontalAlignment: Text.AlignRight
                         text: modelData.pctLabel
                         color: modelData.up ? s.gain : s.loss
@@ -198,7 +199,7 @@ SaverBase {
         ColumnLayout {
             readonly property var project: s.blocked[0] || ({})
             spacing: Theme.mini ? 6 : 14
-            Kicker { text: qsTr("NEEDS YOU"); color: s.tone("#B23224", "#FF9B8A", s.inkNight) }
+            Kicker { text: qsTr("Needs you"); color: s.tone("#B23224", "#FF9B8A", s.inkNight) }
             Title {
                 text: s.blocked.length > 1 ? qsTr("%1 and %2 more are blocked").arg(project.name).arg(s.blocked.length - 1)
                                            : qsTr("%1 is blocked").arg(project.name)
@@ -211,7 +212,7 @@ SaverBase {
         ColumnLayout {
             spacing: Theme.mini ? 6 : 14
             Kicker {
-                text: (Store.news.agentName || qsTr("Daily Pulse")).toUpperCase()
+                text: Store.news.agentName || qsTr("Daily Pulse")
                 color: s.tone(s.hero.sectionColor || Theme.accent, s.cardMuted, s.inkNight)
             }
             Title { text: s.hero.headline || "" }
@@ -222,16 +223,16 @@ SaverBase {
         id: laterPage
         ColumnLayout {
             spacing: Theme.mini ? 6 : 16
-            Kicker { text: qsTr("LATER TODAY"); color: s.tone(Theme.accent, s.cardMuted, s.inkNight) }
+            Kicker { text: qsTr("Later today"); color: s.tone(Theme.accent, s.cardMuted, s.inkNight) }
             Repeater {
                 model: s.todaysEvents.slice(1, Theme.mini ? 4 : 6)
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     spacing: 14
-                    Rectangle { width: 5; Layout.preferredHeight: 30; radius: 2.5; color: modelData.color }
-                    Label { Layout.fillWidth: true; text: modelData.title; color: s.cardInk; font.pixelSize: Theme.mini ? Theme.fontMd : Theme.fontLg; font.weight: Font.Medium; elide: Text.ElideRight }
-                    Label { text: s.timeLabel(modelData.startMs); color: s.cardMuted; font.pixelSize: Theme.mini ? Theme.fontMd : Theme.fontLg }
+                    Rectangle { width: 5; Layout.preferredHeight: 30; Layout.alignment: Qt.AlignTop; Layout.topMargin: Theme.mini ? 0 : 7; radius: 2.5; color: modelData.color }
+                    Label { Layout.fillWidth: true; text: modelData.title; color: s.cardInk; font.pixelSize: Theme.mini ? Theme.fontMd : Theme.fontLg; font.weight: Font.Medium; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
+                    Label { Layout.alignment: Qt.AlignTop; text: s.timeLabel(modelData.startMs); color: s.cardMuted; font.pixelSize: Theme.mini ? Theme.fontMd : Theme.fontLg }
                 }
             }
             Item { Layout.fillHeight: true }

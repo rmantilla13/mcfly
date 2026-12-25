@@ -6,9 +6,10 @@ import McFly.Core
 
 // First run: a full-screen, slowly drifting colour field (the same mesh
 // gradient as the Home tiles, with its glass rings) and the voice glow along
-// the bottom. Two steps on a glass card: join Wi-Fi, then connect this
-// screen to your account with the 6-digit code, typed into the phone app or
-// mcfly.bot/pair, or by scanning the code.
+// the bottom. Two steps, one at a time on a glass card: join Wi-Fi, then
+// connect this screen to your account with the 6-digit code, typed into the
+// phone app or mcfly.bot/pair, or by scanning the code. The step not in view
+// is one quiet line at the top.
 Item {
     id: setup
     signal wifiRequested()
@@ -30,18 +31,86 @@ Item {
         function onIpChanged() { setup.retry() }
         // A saved network's password changed: ask for the new one.
         function onPasswordNeeded(ssid) {
-            if (setup.step !== 1)
-                return
-            setup.joinSsid = ssid
-            wifiPassword.text = ""
-            wifiPassword.forceActiveFocus()
+            if (setup.step === 1)
+                setup.askPassword(ssid)
         }
     }
     function retry() {
         if (Store.mode === "pairing" && setup.online)
             Store.refresh()
     }
+    // The network whose password is being typed ("" shows the list), and the
+    // one being joined.
     property string joinSsid: ""
+    property string trying: ""
+    property bool passwordMissing: false
+    onJoinSsidChanged: if (joinSsid === "") Qt.inputMethod.hide()
+    onStepChanged: {
+        joinSsid = ""
+        queued = null
+        Qt.callLater(whenFree)
+    }
+    function askPassword(ssid) {
+        joinSsid = ssid
+        passwordMissing = false
+        wifiPassword.text = ""
+        wifiPassword.forceActiveFocus()
+        page.contentY = 0
+    }
+    // The Pi does one thing at a time: a join asked for while it is busy (a
+    // scan takes seconds) goes in as soon as it is free.
+    // The first free moment with Wi-Fi on goes to looking for networks.
+    property var queued: null
+    property bool looked: false
+    readonly property bool busyWifi: System.busy
+    onBusyWifiChanged: Qt.callLater(whenFree)
+    function whenFree() {
+        if (System.busy)
+            return
+        const next = queued
+        queued = null
+        if (step !== 1 || !visible)
+            return
+        if (next) {
+            join(next.ssid, next.password, next.saved)
+        } else if (!looked && System.wifiEnabled && System.networks.length === 0) {
+            looked = true
+            look()
+        }
+    }
+    function look() {
+        trying = ""
+        System.scanWifi()
+    }
+    function join(ssid, password, saved) {
+        trying = ssid
+        if (System.busy)
+            queued = { ssid: ssid, password: password, saved: saved }
+        else
+            System.connectWifi(ssid, password, saved)
+    }
+    function joinTyped() {
+        passwordMissing = wifiPassword.text.length === 0
+        if (passwordMissing)
+            wifiPassword.forceActiveFocus()
+        else
+            join(joinSsid, wifiPassword.text, false)
+    }
+    // The one line under step 1's title: what the Pi said last, or what it is
+    // doing, or what to do.
+    readonly property string wifiLine: {
+        if (joinSsid && passwordMissing)
+            return qsTr("Type the password first.")
+        const doing = System.busy ? (trying ? qsTr("Joining %1.").arg(trying) : qsTr("Looking for networks."))
+            : joinSsid ? qsTr("Type its password.")
+            : !System.wifiEnabled ? qsTr("Wi-Fi is off. Turn it on to see your networks.")
+            : System.networks.length === 0 ? qsTr("No networks found. Move the screen closer to the router, or look again.")
+            : System.networks.length === 1 ? qsTr("Pick your network.")
+            : qsTr("Pick your network, %1 found.").arg(System.networks.length)
+        if (!System.message || queued)
+            return doing
+        return System.busy && System.networks.length === 0 ? System.message + " " + doing : System.message
+    }
     onVisibleChanged: if (visible) System.refresh()
 
     // The drifting lights, the card's float and the digits' wave keep the
@@ -119,97 +188,76 @@ Item {
         anchors.verticalCenterOffset: -setup.keyboardHeight / 2 - 10 + (setup.keyboardHeight > 0 ? 0
             : floatClock.time < 5 ? -3 * (1 - Math.cos(Math.PI * floatClock.time / 5))
             : -6 * Math.cos(Math.PI * (floatClock.time - 5) / 5))
-        width: Math.min(parent.width - 2 * Theme.pageMargin, Theme.compact ? 1120 : 1240)
-        height: Math.min(parent.height - 2 * Theme.pageMargin - setup.keyboardHeight, content.implicitHeight + 2 * pad)
-        readonly property int pad: Theme.mini ? 20 : Theme.compact ? 32 : 44
-        radius: 40
+        width: Math.min(parent.width - 2 * Theme.pageMargin, Theme.compact ? 1120 : 1600)
+        // The full-height card leaves the float its room at the top.
+        height: Math.min(parent.height - 2 * Theme.pageMargin - (setup.keyboardHeight || 16), content.implicitHeight + 2 * pad)
+        readonly property int pad: Theme.mini ? 20 : Theme.compact ? 36 : 56
+        radius: Theme.mini ? 28 : 40
         color: Qt.rgba(1, 1, 1, Theme.dark ? 0.08 : 0.55)
         border.color: Qt.rgba(1, 1, 1, Theme.dark ? 0.16 : 0.75)
         border.width: 1
         Behavior on height { NumberAnimation { duration: Theme.smooth; easing.type: Easing.OutCubic } }
 
-        // Squeezed (the keyboard is up, or the panel is short), it scrolls.
+        // Squeezed (a long list of networks, the keyboard up, a short panel),
+        // it scrolls, right up to the card's edges.
         FocusFlickable {
+            id: page
+            objectName: "page"
             anchors.fill: parent
-            anchors.margins: card.pad
-            contentHeight: content.implicitHeight
+            contentHeight: content.implicitHeight + 2 * card.pad
             fadeColor: "transparent"
 
-        // Two columns side by side; on Tall, one under the other.
-        GridLayout {
-            id: content
-            width: parent.width
-            columns: Theme.tall ? 1 : 2
-            columnSpacing: Theme.mini ? 20 : Theme.compact ? 32 : 48
-            rowSpacing: 24
-
-            // Left: the mark and the steps.
             ColumnLayout {
-                Layout.preferredWidth: 4
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignTop
-                spacing: Theme.mini ? 12 : 18
-                RowLayout {
-                    spacing: 14
-                    FluxMark {
-                        Layout.preferredWidth: Theme.mini ? 44 : 56
-                        Layout.preferredHeight: Layout.preferredWidth
-                    }
-                    Wordmark { color: field.ink; font.pixelSize: Math.round(Theme.fontLg * 1.25) }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Let's get this screen set up")
-                    color: field.ink
-                    font.pixelSize: Theme.mini ? 28 : Theme.compact ? 38 : 46
-                    font.weight: Font.Medium
-                    wrapMode: Text.WordWrap
-                    lineHeight: 1.0
-                }
-                Label {
-                    Layout.fillWidth: true
-                    visible: !Theme.mini
-                    text: qsTr("Two steps: join your Wi-Fi, then connect the screen to your account. Your agents' briefs, markets and news show up right after.")
-                    color: field.inkMuted
-                    font.pixelSize: Theme.fontSm
-                    wrapMode: Text.WordWrap
-                }
+                id: content
+                x: card.pad
+                y: card.pad
+                width: page.width - 2 * card.pad
+                spacing: Theme.mini ? 12 : Theme.compact ? 24 : 36
 
-                // Step 1: Wi-Fi.
-                Rectangle {
+                // The mark, and the step that isn't in view. Both go while the
+                // keyboard is up: the room is for what is typed.
+                GridLayout {
+                    visible: setup.keyboardHeight === 0
                     Layout.fillWidth: true
-                    Layout.topMargin: 10
-                    Layout.preferredHeight: wifiRow.implicitHeight + 32
-                    radius: 24
-                    color: Qt.rgba(1, 1, 1, Theme.dark ? 0.08 : 0.5)
+                    columns: Theme.tall ? 1 : 3
+                    rowSpacing: 16
+                    columnSpacing: 24
                     RowLayout {
-                        id: wifiRow
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.margins: 16
                         spacing: 14
-                        Rectangle {
-                            width: 44; height: 44; radius: 22
-                            color: setup.online ? Theme.success : field.strong
-                            Icon { anchors.centerIn: parent; name: setup.online ? "check" : "wifi"; size: 22; color: "white" }
+                        FluxMark {
+                            Layout.preferredWidth: Theme.mini ? 40 : 52
+                            Layout.preferredHeight: Layout.preferredWidth
                         }
-                        ColumnLayout {
+                        Wordmark { color: field.ink; font.pixelSize: Theme.fontLg }
+                    }
+                    Item { visible: !Theme.tall; Layout.fillWidth: true }
+                    RowLayout {
+                        Layout.fillWidth: Theme.tall
+                        // The same height with and without the button.
+                        Layout.preferredHeight: Theme.mini ? -1 : Theme.touchTarget
+                        spacing: 12
+                        Rectangle {
+                            visible: setup.step === 2 && setup.online
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            radius: 16
+                            color: Theme.success
+                            Icon { anchors.centerIn: parent; name: "check"; size: 18; color: "white" }
+                        }
+                        Label {
+                            objectName: "otherStep"
                             Layout.fillWidth: true
-                            spacing: 2
-                            Label { text: qsTr("1. Wi-Fi"); color: field.ink; font.pixelSize: Theme.fontSm + 1; font.weight: Font.DemiBold }
-                            Label {
-                                Layout.fillWidth: true
-                                text: !System.wifiAvailable ? (setup.online ? qsTr("Connected") : qsTr("This computer has no Wi-Fi controls"))
-                                    : System.wifiSsid ? qsTr("Joined %1").arg(System.wifiSsid)
-                                    : System.wifiEnabled ? qsTr("Pick a network on the right") : qsTr("Wi-Fi is off")
-                                color: field.inkMuted
-                                font.pixelSize: Theme.fontXs + 1
-                                elide: Text.ElideRight
-                            }
+                            Layout.maximumWidth: Theme.tall ? -1 : Math.ceil(implicitWidth)
+                            text: setup.step === 1 ? qsTr("Next: connect to your account")
+                                : System.wifiSsid ? qsTr("Wi-Fi: joined %1").arg(System.wifiSsid)
+                                : !System.wifiAvailable ? (setup.online ? qsTr("Connected") : qsTr("This computer has no Wi-Fi controls"))
+                                : System.wifiEnabled ? qsTr("Connected without Wi-Fi") : qsTr("Connected, Wi-Fi is off")
+                            color: field.inkMuted
+                            font.pixelSize: Theme.fontSm
+                            wrapMode: Text.Wrap
                         }
                         PillButton {
-                            visible: System.wifiAvailable && setup.step !== 1
+                            visible: System.wifiAvailable && setup.step === 2
                             text: qsTr("Change")
                             fill: Qt.rgba(1, 1, 1, Theme.dark ? 0.12 : 0.7)
                             ink: field.ink
@@ -218,198 +266,166 @@ Item {
                     }
                 }
 
-                // Step 2: the account.
-                Rectangle {
+                // What to do now.
+                RowLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: accountRow.implicitHeight + 32
-                    radius: 24
-                    color: Qt.rgba(1, 1, 1, Theme.dark ? 0.08 : 0.5)
-                    opacity: setup.step === 2 ? 1 : 0.6
-                    RowLayout {
-                        id: accountRow
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.margins: 16
-                        spacing: 14
-                        Rectangle {
-                            width: 44; height: 44; radius: 22
-                            color: field.strong
-                            Icon { anchors.centerIn: parent; name: "qr"; size: 22; color: "white" }
-                        }
-                        ColumnLayout {
+                    spacing: 16
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.mini ? 2 : 8
+                        Label {
                             Layout.fillWidth: true
-                            spacing: 2
-                            Label { text: qsTr("2. Connect to your account"); color: field.ink; font.pixelSize: Theme.fontSm + 1; font.weight: Font.DemiBold }
-                            Label {
-                                Layout.fillWidth: true
-                                text: setup.haveCode ? qsTr("Open McFly on your phone, or mcfly.bot/pair, and enter the code. Or scan it.")
-                                    : Store.lastError ? qsTr("Can't reach McFly cloud yet. Retrying…")
-                                    : qsTr("Getting a code…")
-                                color: field.inkMuted
-                                font.pixelSize: Theme.fontXs + 1
-                                wrapMode: Text.WordWrap
-                            }
+                            text: setup.step === 2 ? qsTr("Connect this screen to your account")
+                                : setup.joinSsid ? qsTr("Join %1").arg(setup.joinSsid) : qsTr("Join your Wi-Fi")
+                            color: field.ink
+                            font.pixelSize: Theme.fontLg
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            objectName: "stepHelp"
+                            Layout.fillWidth: true
+                            text: setup.step === 1 ? setup.wifiLine
+                                : setup.haveCode ? qsTr("Open McFly on your phone, or mcfly.bot/pair, and enter this code.")
+                                : qsTr("A 6-digit code shows up here.")
+                            color: field.inkMuted
+                            font.pixelSize: Theme.fontSm
+                            wrapMode: Text.WordWrap
                         }
                     }
+                    IconButton {
+                        visible: setup.step === 1 && !setup.joinSsid && System.wifiEnabled
+                        icon: "refresh"
+                        fill: Qt.rgba(1, 1, 1, Theme.dark ? 0.12 : 0.7)
+                        ink: field.ink
+                        onClicked: setup.look()
+                    }
                 }
-                Label {
-                    visible: Store.mode === "demo" && !setup.sample
-                    text: qsTr("Demo mode: no backend is configured (display.env).")
-                    color: field.inkMuted
-                    font.pixelSize: Theme.fontXs
+
+                // Step 1: the networks, or the password of the one picked.
+                PillButton {
+                    visible: setup.step === 1 && !System.wifiEnabled
+                    text: qsTr("Turn Wi-Fi on")
+                    onClicked: {
+                        setup.trying = ""
+                        System.setWifiEnabled(true)
+                    }
                 }
-            }
-
-            // Right: the networks, or the code.
-            Item {
-                Layout.preferredWidth: 5
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignTop
-                implicitHeight: setup.step === 1 ? networks.implicitHeight : codeCol.implicitHeight
-
-                // Networks.
-                ColumnLayout {
+                Column {
                     id: networks
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    visible: setup.step === 1
-                    spacing: 10
+                    visible: setup.step === 1 && !setup.joinSsid && System.networks.length > 0
+                    Layout.fillWidth: true
+                    // A pressed row has room round its words.
+                    Layout.leftMargin: -bleed
+                    Layout.rightMargin: -bleed
+                    readonly property int bleed: Theme.mini ? 8 : 16
+                    Repeater {
+                        model: System.networks
+                        delegate: ListRow {
+                            objectName: "network"
+                            required property var modelData
+                            required property int index
+                            width: networks.width
+                            inset: networks.bleed
+                            last: index === System.networks.length - 1
+                            icon: "wifi"
+                            iconColor: field.inkMuted
+                            title: modelData.ssid
+                            value: (modelData.saved ? qsTr("Saved") : modelData.secure ? qsTr("Password") : qsTr("Open")) + ", " + modelData.signal + "%"
+                            valueColor: field.inkMuted
+                            onClicked: {
+                                if (modelData.secure && !modelData.saved)
+                                    setup.askPassword(modelData.ssid)
+                                else
+                                    setup.join(modelData.ssid, "", modelData.saved)
+                            }
+                        }
+                    }
+                }
+                ColumnLayout {
+                    visible: setup.step === 1 && setup.joinSsid.length > 0
+                    Layout.fillWidth: true
+                    spacing: Theme.mini ? 10 : 20
+                    FormField {
+                        id: wifiPassword
+                        objectName: "wifiPassword"
+                        placeholderText: qsTr("Password")
+                        echoMode: TextInput.Password
+                        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                        onTextChanged: setup.passwordMissing = false
+                        onAccepted: setup.joinTyped()
+                    }
                     RowLayout {
                         Layout.fillWidth: true
-                        Label { text: qsTr("Networks"); color: field.ink; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                        IconButton { icon: "refresh"; fill: Qt.rgba(1, 1, 1, 0.5); ink: field.ink; enabled: !System.busy; onClicked: System.scanWifi() }
-                    }
-                    Rectangle {
-                        visible: setup.joinSsid.length > 0
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: joinBox.implicitHeight + 28
-                        radius: 24
-                        color: Qt.rgba(1, 1, 1, Theme.dark ? 0.1 : 0.6)
-                        ColumnLayout {
-                            id: joinBox
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.margins: 14
-                            spacing: 10
-                            Label { text: qsTr("Join %1").arg(setup.joinSsid); color: field.ink; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
-                            FormField {
-                                id: wifiPassword
-                                placeholderText: qsTr("Password")
-                                echoMode: TextInput.Password
-                                inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                                onAccepted: System.connectWifi(setup.joinSsid, text, false)
-                            }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-                                PillButton { Layout.fillWidth: true; text: qsTr("Cancel"); fill: Qt.rgba(1, 1, 1, 0.5); ink: field.ink; onClicked: setup.joinSsid = "" }
-                                PillButton {
-                                    Layout.fillWidth: true
-                                    text: System.busy ? qsTr("Joining…") : qsTr("Join")
-                                    enabled: !System.busy && wifiPassword.text.length > 0
-                                    onClicked: System.connectWifi(setup.joinSsid, wifiPassword.text, false)
-                                }
-                            }
-                        }
-                    }
-                    Label {
-                        visible: System.message.length > 0
-                        Layout.fillWidth: true
-                        text: System.message
-                        color: field.ink
-                        font.pixelSize: Theme.fontXs + 1
-                        wrapMode: Text.WordWrap
-                    }
-                    Repeater {
-                        model: System.networks.slice(0, 6)
-                        delegate: Rectangle {
-                            required property var modelData
+                        spacing: 16
+                        PillButton {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 66
-                            radius: 18
-                            color: Qt.rgba(1, 1, 1, Theme.dark ? 0.08 : 0.5)
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 16
-                                anchors.rightMargin: 16
-                                spacing: 12
-                                Icon { name: "wifi"; size: 22; color: field.ink }
-                                Label { Layout.fillWidth: true; text: modelData.ssid; color: field.ink; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                                Label {
-                                    text: modelData.signal + "%" + (modelData.secure ? (modelData.saved ? qsTr(" · Saved") : qsTr(" · Password")) : qsTr(" · Open"))
-                                    color: field.inkMuted
-                                    font.pixelSize: Theme.fontXs
-                                }
-                            }
-                            TapHandler {
-                                enabled: !System.busy
-                                onTapped: {
-                                    if (modelData.secure && !modelData.saved) {
-                                        setup.joinSsid = modelData.ssid
-                                        wifiPassword.text = ""
-                                        wifiPassword.forceActiveFocus()
-                                    } else {
-                                        setup.joinSsid = ""
-                                        System.connectWifi(modelData.ssid, "", modelData.saved)
-                                    }
-                                }
-                            }
+                            text: qsTr("Cancel")
+                            fill: Qt.rgba(1, 1, 1, Theme.dark ? 0.12 : 0.7)
+                            ink: field.ink
+                            onClicked: setup.joinSsid = ""
                         }
-                    }
-                    Label {
-                        visible: System.networks.length === 0
-                        Layout.fillWidth: true
-                        text: System.busy ? qsTr("Looking for networks…") : System.wifiEnabled ? qsTr("No networks found. Try refresh.") : qsTr("Turn Wi-Fi on in Settings to look for networks.")
-                        color: field.inkMuted
-                        font.pixelSize: Theme.fontSm
-                        wrapMode: Text.WordWrap
+                        PillButton { objectName: "join"; Layout.fillWidth: true; text: System.busy && setup.trying === setup.joinSsid ? qsTr("Joining") : qsTr("Join"); onClicked: setup.joinTyped() }
                     }
                 }
 
-                // The code.
-                ColumnLayout {
-                    id: codeCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
+                // Step 2: the code, as large as the card is wide.
+                RowLayout {
+                    id: digits
                     visible: setup.step === 2
-                    spacing: 18
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: Theme.mini ? 8 : Theme.compact ? 10 : 14
-                        Repeater {
-                            model: setup.haveCode ? setup.code.split("") : ["", "", "", "", "", ""]
-                            delegate: Rectangle {
-                                objectName: "digit"
-                                required property string modelData
-                                required property int index
-                                // Six digits always fit the column, whatever its width.
-                                implicitWidth: Math.max(32, Math.min(Theme.mini ? 56 : Theme.compact ? 76 : 92, Math.floor((codeCol.width - 5 * (Theme.mini ? 8 : Theme.compact ? 10 : 14)) / 6)))
-                                implicitHeight: Math.round(implicitWidth * 1.36)
-                                Layout.preferredWidth: implicitWidth
-                                Layout.preferredHeight: implicitHeight
-                                radius: Math.round(implicitWidth * 0.28)
-                                color: Qt.rgba(1, 1, 1, Theme.dark ? 0.1 : 0.72)
-                                border.color: Qt.rgba(1, 1, 1, 0.8)
-                                Label {
-                                    anchors.centerIn: parent
-                                    text: modelData
-                                    color: field.ink
-                                    font.pixelSize: Math.round(parent.width * 0.82)
-                                    font.weight: Font.DemiBold
-                                }
-                                // Each digit lights up in turn while the code is fresh:
-                                // to 1.06 and back, 420 ms each way, eased in and out,
-                                // 220 ms after the one before, every 4.24 s, from the
-                                // first digit each time it starts and for each new code.
-                                readonly property bool waves: setup.waving
-                                property real waveFrom: 0
-                                onWavesChanged: if (waves) waveFrom = waveClock.time
-                                Component.onCompleted: waveFrom = waveClock.time
-                                readonly property real wavePhase: (waveClock.time - waveFrom) % 4.24 - index * 0.22
-                                scale: wavePhase > 0 && wavePhase < 0.84 ? 1.03 - 0.03 * Math.cos(Math.PI * wavePhase / 0.42) : 1
+                    Layout.fillWidth: true
+                    spacing: Theme.mini ? 8 : Theme.compact ? 14 : 20
+                    Repeater {
+                        model: setup.haveCode ? setup.code.split("") : ["", "", "", "", "", ""]
+                        delegate: Rectangle {
+                            objectName: "digit"
+                            required property string modelData
+                            required property int index
+                            Layout.preferredWidth: Math.floor((content.width - 5 * digits.spacing) / 6)
+                            Layout.preferredHeight: Math.round(Layout.preferredWidth * (Theme.mini ? 0.94 : 1.2))
+                            radius: Math.round(width * 0.2)
+                            color: Qt.rgba(1, 1, 1, setup.haveCode ? (Theme.dark ? 0.1 : 0.72) : (Theme.dark ? 0.05 : 0.35))
+                            border.color: Qt.rgba(1, 1, 1, Theme.dark ? 0.3 : 0.8)
+                            Label {
+                                anchors.centerIn: parent
+                                text: modelData
+                                color: field.ink
+                                font.pixelSize: Math.round(parent.width * 0.82)
+                                font.weight: Font.DemiBold
                             }
+                            // Each digit lights up in turn while the code is fresh:
+                            // to 1.06 and back, 420 ms each way, eased in and out,
+                            // 220 ms after the one before, every 4.24 s, from the
+                            // first digit each time it starts and for each new code.
+                            readonly property bool waves: setup.waving
+                            property real waveFrom: 0
+                            onWavesChanged: if (waves) waveFrom = waveClock.time
+                            Component.onCompleted: waveFrom = waveClock.time
+                            readonly property real wavePhase: (waveClock.time - waveFrom) % 4.24 - index * 0.22
+                            scale: wavePhase > 0 && wavePhase < 0.84 ? 1.03 - 0.03 * Math.cos(Math.PI * wavePhase / 0.42) : 1
+                        }
+                    }
+                }
+                // Under it: the same code to scan, or the wait for one, in the same room.
+                RowLayout {
+                    visible: setup.step === 2
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: scan.Layout.preferredHeight
+                    spacing: Theme.mini ? 16 : 28
+                    Rectangle {
+                        id: scan
+                        objectName: "scan"
+                        visible: setup.haveCode
+                        Layout.preferredWidth: Theme.mini ? 128 : Theme.wide ? 260 : Theme.tall ? 220 : 188
+                        Layout.preferredHeight: Layout.preferredWidth
+                        radius: Theme.radiusSm
+                        color: "white"
+                        Image {
+                            anchors.centerIn: parent
+                            width: parent.width - 16; height: width
+                            source: setup.haveCode ? "image://qr/" + encodeURIComponent(setup.pairUrl) : ""
+                            sourceSize: Qt.size(width, width)
+                            smooth: false
                         }
                     }
                     // Waiting for a code: ten dots round a ring fill one by
@@ -421,7 +437,6 @@ Item {
                     Item {
                         id: busy
                         objectName: "busy"
-                        Layout.alignment: Qt.AlignHCenter
                         visible: !setup.haveCode
                         implicitWidth: 60
                         implicitHeight: 60
@@ -444,40 +459,41 @@ Item {
                             }
                         }
                     }
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        visible: setup.haveCode
-                        spacing: 20
-                        Rectangle {
-                            Layout.preferredWidth: Theme.mini ? 120 : Theme.compact ? 148 : 168
-                            Layout.preferredHeight: Layout.preferredWidth
-                            radius: 18
-                            color: "white"
-                            Image {
-                                anchors.centerIn: parent
-                                width: parent.width - 16; height: width
-                                source: setup.haveCode ? "image://qr/" + encodeURIComponent(setup.pairUrl) : ""
-                                sourceSize: Qt.size(width, width)
-                                smooth: false
-                            }
-                        }
-                        ColumnLayout {
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.mini ? 4 : 8
+                        Label {
                             Layout.fillWidth: true
-                            spacing: 6
-                            Label { text: qsTr("Scan with your phone"); color: field.ink; font.pixelSize: Theme.fontSm + 1; font.weight: Font.DemiBold }
-                            Label {
-                                Layout.fillWidth: true
-                                text: qsTr("It opens mcfly.bot/pair with the code filled in. Sign in with your account and the screen connects by itself.")
-                                color: field.inkMuted
-                                font.pixelSize: Theme.fontXs + 1
-                                wrapMode: Text.WordWrap
-                            }
-                            Label { text: qsTr("The code changes every 10 minutes."); color: field.inkMuted; font.pixelSize: Theme.fontXs }
+                            text: setup.haveCode ? qsTr("Or scan it with your phone")
+                                : Store.mode === "demo" ? qsTr("This is the demo")
+                                : Store.lastError ? qsTr("Can't reach McFly yet") : qsTr("Getting a code")
+                            color: field.ink
+                            font.pixelSize: Theme.fontMd
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.WordWrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: setup.haveCode ? qsTr("Sign in, and the screen connects by itself. Your briefs, markets and news show up right after.")
+                                : Store.mode === "demo" ? qsTr("No account is set up for it (display.env), so there is no code.")
+                                : Store.lastError ? (setup.online ? qsTr("The internet or McFly may be down. It keeps trying by itself; if this lasts, check the router.")
+                                                                  : qsTr("This screen isn't online. Check its network. It keeps trying by itself."))
+                                : qsTr("It takes a few seconds.")
+                            color: field.inkMuted
+                            font.pixelSize: Theme.fontSm
+                            wrapMode: Text.WordWrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: setup.haveCode
+                            text: qsTr("The code changes every 10 minutes.")
+                            color: field.inkMuted
+                            font.pixelSize: Theme.fontSm
+                            wrapMode: Text.WordWrap
                         }
                     }
                 }
             }
-        }
         }
     }
 }

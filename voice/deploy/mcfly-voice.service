@@ -10,7 +10,7 @@ After=sound.target
 User=@USER@
 SupplementaryGroups=audio
 # The display user's lingering session owns PipeWire, and the screen speakers
-# with it. Replies go there (mute and volume from the gear menu) instead of
+# with it. Replies go there (mute and volume from the screen's settings) instead of
 # opening HDMI on their own.
 Environment=XDG_RUNTIME_DIR=/run/user/@UID@
 # Reads /etc/mcfly/voice.toml; models live in ~/.local/share/mcfly-voice.
