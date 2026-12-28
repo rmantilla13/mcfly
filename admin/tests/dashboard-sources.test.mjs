@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawDashboard, whenLabel } from "../lib/dashboard-draw.ts";
 import { DASHBOARD_TEMPLATES, PART_KINDS, blankPart, describePart, findTemplate, readPart, readParts, templateParts } from "../lib/dashboard-sources.ts";
+import { sampleWidgets } from "../lib/dashboard-samples.ts";
 import { parseWidgets } from "../lib/widgets.ts";
 
 test("every template reads back as itself and has a part", () => {
@@ -227,4 +228,13 @@ test("a board always has a widget, and every one is one the screens draw", () =>
     assert.equal(parseWidgets(widgets).length, widgets.length, `${t.id}'s widgets all parse`);
   }
   assert.equal(drawDashboard(Array.from({ length: 20 }, () => ({ from: "agents", agents: [], hours: 24 })), DATA).length, 40, "at most 40");
+});
+
+test("every part and template has a thumbnail the board can draw", () => {
+  const parts = [...PART_KINDS.map((k) => blankPart(k.kind)), ...DASHBOARD_TEMPLATES.flatMap((t) => t.parts)];
+  for (const part of parts) {
+    const widgets = sampleWidgets(part);
+    assert.ok(widgets.length > 0, `${part.from} has a sample`);
+    assert.equal(parseWidgets(widgets).length, widgets.length, `${part.from}'s sample reads as widgets`);
+  }
 });

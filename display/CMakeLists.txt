@@ -135,6 +135,9 @@ target_compile_definitions(mcfly-display PRIVATE MCFLY_VERSION="${PROJECT_VERSIO
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/Glass.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
+# The looks to pick from in Settings (scripts/previews.sh).
+file(GLOB mcfly_previews RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS resources/previews/*.jpg)
+
 # Open-source games kept as their authors wrote them (display/games/README.md).
 # GamesScreen.qml loads them from the resources when one is opened.
 file(GLOB_RECURSE mcfly_vendored_games RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS
@@ -251,6 +254,7 @@ qt_add_qml_module(mcfly-display
         resources/demo/feed.json
         resources/fonts/Exo2-BlackItalic.ttf
         ${mcfly_vendored_games}
+        ${mcfly_previews}
         # The on-screen keyboard is optional at run time, so these are not
         # compiled: KeyboardPanel loads them only when the module is there.
         qml/components/KeyboardPanel.qml

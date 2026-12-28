@@ -50,12 +50,13 @@ class TestSettings : public QObject
             collect(child, name, out);
         }
     }
-    QQuickItem *named(const QString &name)
+    QList<QQuickItem *> allNamed(const QString &name)
     {
         QList<QQuickItem *> out;
         collect(m_window->contentItem(), name, out);
-        return out.value(0);
+        return out;
     }
+    QQuickItem *named(const QString &name) { return allNamed(name).value(0); }
 
     // The sheet in a window of a panel's size, the tier set as Main.qml sets it.
     bool show(int w, int h)
@@ -127,6 +128,8 @@ class TestSettings : public QObject
 private slots:
     void initTestCase()
     {
+        qputenv("MCFLY_NIGHT_MODE", "off"); // at night the light theme is dark too
+        qputenv("MCFLY_MOOD", "day");
         QVERIFY2(usePanelFont(), "the Inter font isn't installed");
         QCoreApplication::setOrganizationName("McFly-tests");
         QCoreApplication::setApplicationName("tst_settings");
@@ -309,6 +312,30 @@ private slots:
         QVERIFY(!named(QStringLiteral("confirm")));
         QVERIFY(!sheet()->property("typing").toBool());
         QVERIFY(named(QStringLiteral("settingsTabs"))->isVisible());
+    }
+
+    // The looks are picked by eye: every one has its picture, light and dark.
+    void everyLookHasItsPicture()
+    {
+        QVERIFY(show(1280, 800));
+        const bool was = m_device->darkMode();
+        call("open");
+        const QList<QPair<QString, int>> pages{{"home", 3}, {"saver", 9}, {"backdrop", 6}, {"weather", 9}};
+        for (const bool dark : {false, true}) {
+            m_device->setDarkMode(dark);
+            for (const auto &[id, count] : pages) {
+                call("openPage", id);
+                settle();
+                const QList<QQuickItem *> pictures = allNamed(QStringLiteral("picture"));
+                QCOMPARE(pictures.size(), count); // "By the season" has four
+                for (QQuickItem *picture : pictures) {
+                    const QString source = picture->property("source").toUrl().toString();
+                    QVERIFY2(source.endsWith(dark ? QLatin1String("-dark.jpg") : QLatin1String("-light.jpg")), qPrintable(source));
+                    QTRY_VERIFY2(picture->property("status").toInt() == 1, qPrintable(source)); // Image.Ready
+                }
+            }
+        }
+        m_device->setDarkMode(was);
     }
 
     // A setting with several choices: its row opens a page of them, a tap

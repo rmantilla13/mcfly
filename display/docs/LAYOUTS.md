@@ -192,7 +192,7 @@ pane beside it).
 | Projects | Opens on Now (blocked and lately changed); a chip per status has the rest. A row says the one thing that matters → page: the stage or the progress, what's next, updates | Wide: rows \| the project |
 | Boards | One board at a time, a bento of 4: a tile is a name and one number, word or line. The health strip has what's worst first. A list or note too long for its tile → page | Wide: a bento of 6. Mini and Tall: of 2, without the large first tile |
 | Games | A picture each with its name and players, 3 across → the whole window, over the nav, with × and how to play | Wide: 4 across. Tall: 2 |
-| Settings | A sheet of 960 with six tabs, rows in groups; more than two choices open a page inside it | Wide: 1200. Mini and Tall: the whole window |
+| Settings | A sheet of 960 with six tabs, rows in groups; more than two choices open a page inside it, and a look (home screen, screen saver, backdrop, weather) is picked from pictures of each, 3 across, drawn by `scripts/previews.sh` | Wide: 1200. Mini and Tall: the whole window |
 | Setup | One step at a time on a glass card: join the Wi-Fi, then the code as wide as the card with one QR under it | Tall: the steps' parts in one column |
 | Voice card | A quiet line for the state, the words or the answer large, Open chat and Stop | 960 wide on Wide, else 820 or the page |
 
