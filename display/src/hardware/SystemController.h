@@ -38,6 +38,10 @@ class SystemController : public QObject
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(QString lastAction READ lastAction NOTIFY actionFinished)
     Q_PROPERTY(QVariantList networks READ networks NOTIFY networksChanged)
+    // An update is installing (install-pi.sh writes the update file).
+    Q_PROPERTY(bool updating READ updating NOTIFY updateChanged)
+    Q_PROPERTY(int updatePercent READ updatePercent NOTIFY updateChanged)
+    Q_PROPERTY(QString updateStage READ updateStage NOTIFY updateChanged)
 
 public:
     explicit SystemController(QObject *parent = nullptr);
@@ -58,6 +62,9 @@ public:
     QString message() const { return m_message; }
     QString lastAction() const { return m_lastAction; }
     QVariantList networks() const { return m_networks; }
+    bool updating() const { return m_updating; }
+    int updatePercent() const { return m_updatePercent; }
+    QString updateStage() const { return m_updateStage; }
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void scanWifi();
@@ -78,6 +85,10 @@ public:
     static QString friendlyWifiError(const QString &stderrText);
     // The network turned the password down, or wanted one nmcli didn't have.
     static bool wrongPassword(const QString &stderrText);
+    // install-pi.sh's update file: one line, "<pid> <percent> <stage words>".
+    static bool parseUpdate(const QString &text, qint64 *pid, int *percent, QString *stage);
+    // Where that file is: $MCFLY_UPDATE_FILE, else $XDG_RUNTIME_DIR/mcfly-update.
+    static QString updateFilePath();
 
 signals:
     void availabilityChanged();
@@ -87,6 +98,7 @@ signals:
     void busyChanged();
     void messageChanged();
     void networksChanged();
+    void updateChanged();
     void actionFinished(bool ok);
     // A saved network's password stopped working: ask for the new one, since
     // tapping the network again only tries the old one.
@@ -100,11 +112,16 @@ private:
     void finish(const QString &action, bool ok, const QString &out, const QString &err);
     void setMessage(const QString &text);
     void updateIp();
+    void readUpdate();
     bool helperReady() const;
     QString helperPath() const;
 
     QProcess m_proc;
     QTimer m_timeout;
+    QTimer m_updatePoll;
+    QString m_updateStage;
+    int m_updatePercent = 0;
+    bool m_updating = false;
     QString m_action;
     QString m_lastAction;
     QString m_message;

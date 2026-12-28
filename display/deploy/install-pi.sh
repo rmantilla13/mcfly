@@ -42,7 +42,18 @@ fi
 
 step() { printf '\n\033[1;35m==> %s\033[0m\n' "$*"; }
 
+# The panel shows "Updating… N%" while this runs: the app reads this file
+# (SystemController::readUpdate) and ignores it once this shell is gone.
+# It is on tmpfs, so a reboot clears it too. A failed write never stops the install.
+update_state="/run/user/$uid/mcfly-update"
+progress() {
+    { printf '%s %s %s\n' "$$" "$1" "$2" >"$update_state.tmp" && mv -f "$update_state.tmp" "$update_state"; } 2>/dev/null || true
+}
+trap 'rm -f "$update_state" "$update_state.tmp"' EXIT
+progress 1 "Getting ready"
+
 step "Installing packages"
+progress 2 "Downloading"
 # First finish any package install that was cut off (say, a dropped SSH
 # connection); apt refuses to run until that's done.
 sudo dpkg --configure -a
@@ -76,8 +87,18 @@ sudo apt-get "${apt_opts[@]}" install -y \
     ffmpeg curl
 
 step "Building mcfly-display"
+progress 5 "Building the display"
 cmake -S "$repo/display" -B "$repo/build/display" -DCMAKE_BUILD_TYPE=Release -DMCFLY_BUILD_TESTS=OFF
-cmake --build "$repo/build/display" -j"$(nproc)"
+# cmake's "[ 42%]" lines are 5-85% of the update. pipefail keeps the build's exit code.
+built=-1
+cmake --build "$repo/build/display" -j"$(nproc)" 2>&1 | while IFS= read -r line; do
+    printf '%s\n' "$line"
+    if [[ "$line" =~ ^\[\ *([0-9]+)%\] ]] && [ "${BASH_REMATCH[1]}" != "$built" ]; then
+        built="${BASH_REMATCH[1]}"
+        progress $((5 + built * 80 / 100)) "Building the display"
+    fi
+done
+progress 86 "Installing"
 sudo cmake --install "$repo/build/display" --prefix /usr/local
 
 step "Granting display, GPU, touch, sound and console access to $user"
@@ -148,6 +169,7 @@ mcfly_pick_hdmi() {
 # kms-pick-end
 
 step "Configuring the display"
+progress 88 "Setting up"
 # On the Pi 5 the GPU (render only) and the display controller are separate DRM
 # devices, and their card numbers can swap between boots. Qt has to open the
 # one that drives HDMI, so use its stable /dev/dri/by-path name.
@@ -384,6 +406,7 @@ step "Installing the Wi-Fi reconnect"
 sudo install -m 644 "$repo/display/deploy/mcfly-wifi.service" "$repo/display/deploy/mcfly-wifi.timer" /etc/systemd/system/
 
 step "Installing the kiosk service"
+progress 92 "Restarting the display"
 sed -e "s/@USER@/$user/g" -e "s/@UID@/$uid/g" "$repo/display/deploy/mcfly-display.service" \
     | sudo tee /etc/systemd/system/mcfly-display.service >/dev/null
 sudo install -m 644 "$repo/display/deploy/mcfly-display.pam" /etc/pam.d/mcfly-display
@@ -466,6 +489,7 @@ if [ -f /etc/systemd/system/mcfly-voice.service ]; then
 fi
 if [ "$with_voice" = "1" ]; then
     step "Installing the voice service"
+    progress 95 "Setting up voice"
     voice_args=()
     if [ "$skip_models" = "1" ]; then
         voice_args+=(--skip-models)
@@ -478,6 +502,7 @@ if [ "$with_voice" = "1" ]; then
 fi
 
 step "Done"
+progress 100 "Done"
 # Bit 0 (now) or 16 (since boot) of get_throttled: the supply couldn't keep up.
 throttled="$(vcgencmd get_throttled 2>/dev/null | sed -n 's/^throttled=//p' || true)"
 if [[ "$throttled" =~ ^0x[0-9a-fA-F]+$ ]] && (( throttled & 0x10001 )); then

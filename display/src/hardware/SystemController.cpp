@@ -1,11 +1,15 @@
 #include "SystemController.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QNetworkInterface>
 #include <QSettings>
 #include <QStandardPaths>
+
+#include <cerrno>
+#include <csignal>
 
 namespace {
 constexpr auto kHelper = "/usr/local/libexec/mcfly-system";
@@ -37,6 +41,8 @@ SystemController::SystemController(QObject *parent) : QObject(parent)
             onStartFailed();
     });
     connect(&m_timeout, &QTimer::timeout, this, [this]() { m_proc.kill(); });
+    m_updatePoll.setInterval(2000);
+    connect(&m_updatePoll, &QTimer::timeout, this, &SystemController::readUpdate);
 }
 
 void SystemController::start()
@@ -50,6 +56,59 @@ void SystemController::start()
     m_canReboot = m_haveHelper;
     emit availabilityChanged();
     refresh();
+    // Read now, before the first frame: a restart mid-update opens on the progress screen.
+    readUpdate();
+    m_updatePoll.start();
+}
+
+bool SystemController::parseUpdate(const QString &text, qint64 *pid, int *percent, QString *stage)
+{
+    const QString line = text.section(QLatin1Char('\n'), 0, 0).trimmed();
+    const QStringList parts = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (parts.size() < 2)
+        return false;
+    bool pidOk = false, pctOk = false;
+    const qint64 p = parts.at(0).toLongLong(&pidOk);
+    const int pct = parts.at(1).toInt(&pctOk);
+    if (!pidOk || !pctOk || p <= 0)
+        return false;
+    *pid = p;
+    *percent = qBound(0, pct, 100);
+    *stage = line.section(QLatin1Char(' '), 2, -1, QString::SectionSkipEmpty);
+    return true;
+}
+
+QString SystemController::updateFilePath()
+{
+    const QString path = qEnvironmentVariable("MCFLY_UPDATE_FILE");
+    if (!path.isEmpty())
+        return path;
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    return runtime.isEmpty() ? QString() : runtime + QStringLiteral("/mcfly-update");
+}
+
+void SystemController::readUpdate()
+{
+    qint64 pid = 0;
+    int percent = 0;
+    QString stage;
+    bool on = false;
+    QFile file(updateFilePath());
+    if (!file.fileName().isEmpty() && file.open(QIODevice::ReadOnly)) {
+        // A file left by an installer that was killed outright (no exit trap) is ignored.
+        on = parseUpdate(QString::fromUtf8(file.read(512)), &pid, &percent, &stage)
+             && (::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM);
+    }
+    if (!on) {
+        percent = 0;
+        stage.clear();
+    }
+    if (on == m_updating && percent == m_updatePercent && stage == m_updateStage)
+        return;
+    m_updating = on;
+    m_updatePercent = percent;
+    m_updateStage = stage;
+    emit updateChanged();
 }
 
 QString SystemController::helperPath() const

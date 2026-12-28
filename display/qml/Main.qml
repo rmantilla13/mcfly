@@ -24,7 +24,7 @@ ApplicationWindow {
     // records a voice note, through MessageStore, not here.
     property string voiceTarget: ""
     // --screen setup / saver / ask / settings (settings/<tab>) / admin / away (the
-    // demo, away for two hours): for pictures and checks.
+    // demo, away for two hours) / update (an update at 40%): for pictures and checks.
     readonly property bool forceSetup: startScreen === "setup"
 
     function showToast(message) {
@@ -963,6 +963,61 @@ ApplicationWindow {
             running: !startWindowed && startScreen === "" && !startBench
             PauseAnimation { duration: 200 }
             NumberAnimation { to: 0; duration: 700; easing.type: Easing.InOutQuad }
+        }
+    }
+
+    // An update is installing (install-pi.sh, through System): the whole
+    // screen says so, above everything, until the installer is done. The app
+    // restarts partway; the new one opens on this. Takes every touch.
+    Rectangle {
+        id: updateScreen
+        objectName: "updateScreen"
+        readonly property bool demo: startScreen === "update"
+        readonly property int percent: demo ? 40 : System.updatePercent
+        readonly property string stage: demo ? qsTr("Building the display") : System.updateStage
+        anchors.fill: parent
+        z: 200
+        visible: demo || System.updating
+        color: Theme.background
+        MouseArea { anchors.fill: parent; hoverEnabled: true; onWheel: wheel => wheel.accepted = true }
+
+        Column {
+            anchors.centerIn: parent
+            width: Math.min(parent.width * 0.7, 1100)
+            spacing: 28
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Updating… %1%").arg(updateScreen.percent)
+                color: Theme.text
+                font.pixelSize: Theme.fontHuge
+                font.weight: Font.DemiBold
+            }
+            Rectangle {
+                width: parent.width
+                height: 20
+                radius: height / 2
+                color: Theme.sunken
+                Rectangle {
+                    width: Math.max(parent.height, parent.width * updateScreen.percent / 100)
+                    height: parent.height
+                    radius: parent.radius
+                    color: Theme.accent
+                    Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                }
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: text !== ""
+                text: updateScreen.stage
+                color: Theme.text
+                font.pixelSize: Theme.fontLg
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("McFly will be back in a few minutes. Leave it on.")
+                color: Theme.textMuted
+                font.pixelSize: Theme.fontMd
+            }
         }
     }
 

@@ -7,6 +7,48 @@ class tst_System : public QObject
     Q_OBJECT
 
 private slots:
+    void update_parsesLine()
+    {
+        qint64 pid = 0;
+        int percent = 0;
+        QString stage;
+        QVERIFY(SystemController::parseUpdate("4242 40 Building the display\n", &pid, &percent, &stage));
+        QCOMPARE(pid, 4242);
+        QCOMPARE(percent, 40);
+        QCOMPARE(stage, QStringLiteral("Building the display"));
+        QVERIFY(SystemController::parseUpdate("7 140", &pid, &percent, &stage));
+        QCOMPARE(percent, 100);
+        QVERIFY(stage.isEmpty());
+        QVERIFY(!SystemController::parseUpdate("", &pid, &percent, &stage));
+        QVERIFY(!SystemController::parseUpdate("abc 40 Building", &pid, &percent, &stage));
+        QVERIFY(!SystemController::parseUpdate("0 40 Building", &pid, &percent, &stage));
+    }
+
+    void update_showsOnlyWhileInstallerRuns()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("mcfly-update");
+        qputenv("MCFLY_UPDATE_FILE", path.toUtf8());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray::number(QCoreApplication::applicationPid()) + " 55 Installing\n");
+        file.close();
+        SystemController live;
+        live.start();
+        QVERIFY(live.updating());
+        QCOMPARE(live.updatePercent(), 55);
+        QCOMPARE(live.updateStage(), QStringLiteral("Installing"));
+
+        // An installer that is gone (killed, no trap): no overlay.
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("2147483000 55 Installing\n");
+        file.close();
+        SystemController stale;
+        stale.start();
+        QVERIFY(!stale.updating());
+        qunsetenv("MCFLY_UPDATE_FILE");
+    }
+
     void split_escapesColons()
     {
         QCOMPARE(SystemController::splitNmcli("*:Cafe\\:Bar:40:WPA2"),
