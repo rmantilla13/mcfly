@@ -20,6 +20,9 @@ Item {
     implicitWidth: size
     implicitHeight: size
     layer.enabled: true
+    // At 1.5 (the 10.1" panel) an icon often lands on half a pixel, and nearest
+    // sampling there doubled some of its columns. On whole pixels this is exact.
+    layer.smooth: true
 
     readonly property var paths: ({
         "home":     "M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z",

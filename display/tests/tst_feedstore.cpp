@@ -1002,7 +1002,9 @@ private slots:
         for (const QVariant &v : timeline) {
             const QVariantMap item = v.toMap();
             // Only today's things, each pointing at its screen, in time order.
-            QCOMPARE(QDateTime::fromMSecsSinceEpoch(item.value("startMs").toLongLong()).date().toString(Qt::ISODate), today);
+            // (At 1:55 the one from two hours ago began yesterday and ended today.)
+            const auto day = [&](const char *key) { return QDateTime::fromMSecsSinceEpoch(item.value(QLatin1String(key)).toLongLong()).date().toString(Qt::ISODate); };
+            QVERIFY2(day("startMs") <= today && day("endMs") >= today, qPrintable(item.value("title").toString()));
             QVERIFY(item.value("endMs").toLongLong() >= item.value("startMs").toLongLong());
             QVERIFY(!item.value("timeLabel").toString().isEmpty());
             if (!item.value("allDay").toBool()) {

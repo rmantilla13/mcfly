@@ -144,6 +144,7 @@ Item {
             text: Qt.formatTime(headlines.now, "h:mm AP").split(" ")[0]
             color: "white"
             font.pixelSize: Theme.mini ? 56 : Theme.tall ? 72 : 96
+            renderTypeQuality: Text.VeryHighRenderTypeQuality
             font.weight: Font.Light
         }
         Label {

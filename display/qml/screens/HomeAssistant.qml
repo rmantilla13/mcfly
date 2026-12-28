@@ -58,7 +58,7 @@ Item {
 
             Label {
                 Layout.fillWidth: true
-                text: Qt.formatTime(home.now, "h:mm AP") + ", " + Qt.formatDate(home.now, "dddd")
+                text: Qt.formatTime(home.now, "h:mm ap") + ", " + Qt.formatDate(home.now, "dddd")
                 color: "#B8B5BF"
                 font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd
                 elide: Text.ElideRight

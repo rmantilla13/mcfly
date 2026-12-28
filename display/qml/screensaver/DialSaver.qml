@@ -100,10 +100,12 @@ SaverBase {
                     color: s.ink
                     readonly property real px: face.size * 0.26
                     font.pixelSize: px
+                    renderTypeQuality: Text.VeryHighRenderTypeQuality
                     fontSizeMode: Text.HorizontalFit
                     minimumPixelSize: 32
                     font.weight: Font.DemiBold
                     font.letterSpacing: -px * 0.04
+                    rightPadding: px * 0.04 // the spacing after the last digit, or the time sits right of the middle
                 }
                 Label {
                     width: parent.width

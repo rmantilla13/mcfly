@@ -62,6 +62,7 @@ Item {
             text: Qt.formatTime(home.now, "h:mm AP").split(" ")[0]
             color: Theme.text
             font.pixelSize: clockFace.size
+            renderTypeQuality: Text.VeryHighRenderTypeQuality
             font.weight: Font.Light
             font.letterSpacing: -0.045 * clockFace.size
         }

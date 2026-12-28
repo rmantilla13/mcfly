@@ -85,6 +85,10 @@ A page's title is `fontLg`, a row's `fontMd` less 2, the line under it
 `fontSm`. The touch target never drops, so Mini shows fewer things rather
 than smaller ones.
 
+Type of 96 and up (clocks, a board's headline number, the pairing code) sets
+`renderTypeQuality: Text.VeryHighRenderTypeQuality`. Without it Qt enlarges
+the shape it keeps for small type, and corners and curves come out rough.
+
 ## Collapse rules, in the order every region follows
 
 1. **Shrink**: fewer rows, then the type of the smaller scale.

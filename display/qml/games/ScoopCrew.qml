@@ -235,6 +235,7 @@ Item {
                 y: parent.height * 0.42
                 width: parent.width
                 height: parent.height * 0.3
+                antialiasing: true // the hat is turned
                 color: "#56C3A0"
             }
         }

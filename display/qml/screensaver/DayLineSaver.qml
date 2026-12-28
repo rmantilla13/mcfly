@@ -47,6 +47,7 @@ SaverBase {
         color: s.ink
         readonly property real px: Math.min(parent.height * 0.3, parent.width * 0.16)
         font.pixelSize: px
+        renderTypeQuality: Text.VeryHighRenderTypeQuality
         font.weight: Font.DemiBold
         font.letterSpacing: -px * 0.04
         lineHeight: 0.9

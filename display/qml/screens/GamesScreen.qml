@@ -607,7 +607,7 @@ Item {
                         width: pairsGrid.cell
                         height: width
                         radius: Math.min(Theme.radiusSm, width * 0.18)
-                        color: Theme.dark ? "#2C2C31" : "#FFFFFF"
+                        color: Theme.surface
                         Rectangle {
                             visible: !parent.modelData
                             anchors.fill: parent

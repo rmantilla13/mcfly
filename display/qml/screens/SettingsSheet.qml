@@ -21,8 +21,9 @@ Popup {
     // While the Wi-Fi password keyboard is up, the sheet fits in the room
     // above it. (Settable so a test can stand in for the keyboard.)
     property real keyboardHeight: Qt.inputMethod.visible ? Qt.inputMethod.keyboardRectangle.height : 0
-    // The small tiers give it the whole window.
-    readonly property int edge: Theme.paned ? 40 : 0
+    // The small tiers give it the whole window. Any lower, and the first letter
+    // of the page's title shows at the sheet's round corner.
+    readonly property int edge: Theme.paned ? 28 : 0
     x: parent ? Math.round((parent.width - width) / 2) : 0
     y: edge
     width: Math.min(parent ? parent.width - 2 * edge : 960, !Theme.paned ? 10000 : Theme.wide ? 1200 : 960)

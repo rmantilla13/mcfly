@@ -168,8 +168,8 @@ Rectangle {
                     id: badgeLabel
                     anchors.centerIn: parent
                     text: parent.count > 9 ? "9+" : parent.count
-                    color: "white"
-                    font.pixelSize: 16
+                    color: Theme.surface // white on the day's red, dark on the night's coral
+                    font.pixelSize: Math.max(16, Theme.fontXs)
                     font.weight: Font.Bold
                 }
             }

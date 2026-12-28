@@ -74,6 +74,17 @@ Rectangle {
 
     // Quietens the backdrop, so words straight on it read as on any page.
     Rectangle { anchors.fill: parent; color: Theme.background; opacity: 0.6 }
+    // It fades out toward the rail, where the panel ends, instead of being cut.
+    Rectangle {
+        visible: Theme.navMode === "rail"
+        width: Theme.pageMargin
+        height: parent.height
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: Theme.background }
+            GradientStop { position: 1; color: Qt.alpha(Theme.background, 0) }
+        }
+    }
 
     readonly property bool asked: messages.count > 0
     // What the mic is doing, while it feeds this conversation.

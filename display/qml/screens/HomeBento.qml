@@ -103,6 +103,7 @@ Item {
                 text: Qt.formatTime(bento.now, "h:mm AP").split(" ")[0]
                 color: Theme.text
                 font.pixelSize: Math.round(Theme.fontClock * (Theme.mini ? 0.8 : 0.88))
+                renderTypeQuality: Text.VeryHighRenderTypeQuality
                 font.weight: Font.Light
                 fontSizeMode: Text.HorizontalFit
             }

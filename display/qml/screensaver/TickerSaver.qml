@@ -36,8 +36,10 @@ SaverBase {
             color: s.ink
             readonly property real px: Math.min(s.room.height * 0.42, s.room.width * 0.24)
             font.pixelSize: px
+            renderTypeQuality: Text.VeryHighRenderTypeQuality
             font.weight: Font.DemiBold
             font.letterSpacing: -px * 0.04
+            rightPadding: px * 0.04 // the spacing after the last digit, or the time sits right of the middle
             lineHeight: 0.95
         }
         Label {

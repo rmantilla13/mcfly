@@ -193,7 +193,8 @@ Item {
         height: Math.min(parent.height - 2 * Theme.pageMargin - (setup.keyboardHeight || 16), content.implicitHeight + 2 * pad)
         readonly property int pad: Theme.mini ? 20 : Theme.compact ? 36 : 56
         radius: Theme.mini ? 28 : 40
-        color: Qt.rgba(1, 1, 1, Theme.dark ? 0.08 : 0.55)
+        // Dark enough at night for the small print over the glow's brightest part.
+        color: Theme.dark ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(1, 1, 1, 0.55)
         border.color: Qt.rgba(1, 1, 1, Theme.dark ? 0.16 : 0.75)
         border.width: 1
         Behavior on height { NumberAnimation { duration: Theme.smooth; easing.type: Easing.OutCubic } }
@@ -391,6 +392,7 @@ Item {
                                 text: modelData
                                 color: field.ink
                                 font.pixelSize: Math.round(parent.width * 0.82)
+                                renderTypeQuality: Text.VeryHighRenderTypeQuality
                                 font.weight: Font.DemiBold
                             }
                             // Each digit lights up in turn while the code is fresh:

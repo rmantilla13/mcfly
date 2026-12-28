@@ -25,7 +25,7 @@ class FakeDevice : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString mood READ mood CONSTANT)
-    Q_PROPERTY(bool darkMode READ darkMode CONSTANT)
+    Q_PROPERTY(bool darkMode READ darkMode NOTIFY darkModeChanged)
     Q_PROPERTY(bool idle READ idle NOTIFY idleChanged)
     Q_PROPERTY(bool screenOff READ screenOff NOTIFY screenOffChanged)
     Q_PROPERTY(bool animatedTiles READ animatedTiles WRITE setAnimatedTiles NOTIFY animatedTilesChanged)
@@ -44,7 +44,14 @@ public:
     bool no() const { return false; }
     Q_INVOKABLE int weatherCount(const QString &, qreal, qreal) const { return 0; }
     int idleTimeoutSec() const { return 120; }
-    bool darkMode() const { return false; }
+    bool darkMode() const { return m_darkMode; }
+    void setDarkMode(bool on)
+    {
+        if (on == m_darkMode)
+            return;
+        m_darkMode = on;
+        emit darkModeChanged();
+    }
     bool idle() const { return m_idle; }
     bool screenOff() const { return m_screenOff; }
     bool animatedTiles() const { return m_animatedTiles; }
@@ -74,11 +81,13 @@ public:
     }
 signals:
     void animatedTilesChanged();
+    void darkModeChanged();
     void idleChanged();
     void screenOffChanged();
 
 private:
     bool m_animatedTiles = true;
+    bool m_darkMode = false;
     bool m_idle = false;
     bool m_screenOff = false;
 };
@@ -283,6 +292,7 @@ private slots:
     {
         m_device.setAnimatedTiles(true);
         m_device.setIdle(false);
+        m_device.setDarkMode(false);
         m_system.reset();
     }
 
@@ -1837,6 +1847,12 @@ private slots:
                     const qreal x = align & Qt::AlignRight ? room - wide : align & Qt::AlignHCenter ? (room - wide) / 2 : 0;
                     if (font.pixelSize() < 60)
                         words << std::pair(text, item->mapRectToScene(QRectF(x, 0, wide, item->height())).adjusted(1, 1, -1, -1));
+                    // Nor past the edge of the card it is on (the Ticker's band rolls through its own).
+                    for (QQuickItem *box = item->parentItem(); box && name != "Ticker"; box = box->parentItem()) {
+                        const QRectF drawn = item->mapRectToItem(box, QRectF(x, 0, wide, item->height()));
+                        if (box->clip() && (drawn.left() < -1 || drawn.right() > box->width() + 1))
+                            wrong << QStringLiteral("\"%1\" runs past its card, %2 to %3 of %4").arg(text).arg(drawn.left()).arg(drawn.right()).arg(box->width());
+                    }
                 }
                 for (QQuickItem *child : item->childItems())
                     walk(child);
@@ -2133,6 +2149,47 @@ private slots:
             m_screen->setProperty("currentIndex", 8);
             QVERIFY(badge(0)->isVisible() && !badge(2)->isVisible());
             shoot(QStringLiteral("nav-%1").arg(where));
+            cleanup();
+        }
+    }
+
+    // The nav's words and counts are no smaller than the smallest size, and a
+    // count reads on its disc, by day and in the dark, where the red is light.
+    void navCountsCanBeRead()
+    {
+        const auto light = [](const QColor &color) {
+            const auto channel = [](double v) { return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * channel(color.redF()) + 0.7152 * channel(color.greenF()) + 0.0722 * channel(color.blueF()) + 0.05;
+        };
+        struct Nav { int w; int h; const char *tier; int shortSide; bool dark; };
+        for (const Nav &n : {Nav{120, 800, "compact", 800, false}, Nav{120, 800, "compact", 800, true}, Nav{144, 1080, "wide", 1080, false},
+                             Nav{800, 76, "mini", 480, false}, Nav{720, 84, "tall", 720, false}}) {
+            m_device.setDarkMode(n.dark);
+            QVERIFY(show("NavRail { badges: ({ 0: 2, 8: 12 }) }", n.w, n.h, QString::fromLatin1(n.tier)));
+            theme()->setProperty("shortSide", n.shortSide); // the panel's, not the nav's own
+            m_screen->setProperty("horizontal", n.h < n.w);
+            QTRY_VERIFY(!theme()->property("fading").toBool());
+            QStringList wrong;
+            int counts = 0;
+            std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
+                if (item->inherits("QQuickText")) {
+                    const QString text = item->property("text").toString();
+                    const int size = item->property("font").value<QFont>().pixelSize();
+                    if (size < theme()->property("fontXs").toInt())
+                        wrong << QStringLiteral("\"%1\" at %2").arg(text).arg(size);
+                    if (item->parentItem()->objectName() == QLatin1String("badge") && ++counts) {
+                        const double ink = light(item->property("color").value<QColor>());
+                        const double disc = light(item->parentItem()->property("color").value<QColor>());
+                        if (qMax(ink, disc) / qMin(ink, disc) < 4.5)
+                            wrong << QStringLiteral("\"%1\" %2 to 1").arg(text).arg(qMax(ink, disc) / qMin(ink, disc));
+                    }
+                }
+                for (QQuickItem *child : item->childItems())
+                    walk(child);
+            };
+            walk(qobject_cast<QQuickItem *>(m_screen));
+            QVERIFY(counts > 0);
+            QVERIFY2(wrong.isEmpty(), qPrintable(QStringLiteral("%1%2: %3").arg(QLatin1String(n.tier), QLatin1String(n.dark ? ", dark" : ""), wrong.join(QStringLiteral("; ")))));
             cleanup();
         }
     }

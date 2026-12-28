@@ -176,6 +176,7 @@ Item {
                 text: figure.value
                 color: figure.valueColor
                 font.pixelSize: figure.valueSize
+                renderTypeQuality: figure.valueSize >= 96 ? Text.VeryHighRenderTypeQuality : Text.DefaultRenderTypeQuality
                 font.weight: Font.DemiBold
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: Theme.fontMd

@@ -99,6 +99,7 @@ Item {
             text: Qt.formatTime(clock.now, "h:mm AP").split(" ")[0]
             color: backdrop.ink
             font.pixelSize: Math.min(clock.width * 0.2, clock.height * 0.34)
+            renderTypeQuality: Text.VeryHighRenderTypeQuality
             font.weight: Font.Light
         }
         Label {

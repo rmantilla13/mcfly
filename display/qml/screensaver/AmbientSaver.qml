@@ -221,6 +221,7 @@ Item {
                     text: Qt.formatTime(ambient.now, "h:mm AP").split(" ")[0]
                     color: backdrop.ink
                     font.pixelSize: Theme.mini ? 104 : Theme.tall ? 150 : Theme.wide ? 200 : 168
+                    renderTypeQuality: Text.VeryHighRenderTypeQuality
                     font.weight: Font.Light
                     font.letterSpacing: Theme.mini ? -3 : -7
                     lineHeight: 0.92
@@ -288,7 +289,10 @@ Item {
                     color: modelData === "blocked" ? ambient.tone("#FFE7DF", ambient.nightFill, ambient.dusk) : ambient.cardFill
                     clip: true
                     Loader {
+                        // The margins are here, not in the cards: there, Qt 6.8 laid
+                        // the market rows out before them, as wide as the whole card.
                         anchors.fill: parent
+                        anchors.margins: card.modelData === "pulse" ? 0 : Theme.mini ? 16 : 22
                         sourceComponent: card.modelData === "brief" ? briefCard
                                        : card.modelData === "markets" ? marketsCard
                                        : card.modelData === "blocked" ? blockedCard
@@ -332,8 +336,6 @@ Item {
     Component {
         id: briefCard
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.mini ? 16 : 22
             spacing: Theme.mini ? 4 : 8
             Kicker {
                 text: ambient.brief.agentName + " · " + ambient.brief.whenLabel
@@ -347,8 +349,6 @@ Item {
     Component {
         id: marketsCard
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.mini ? 16 : 22
             spacing: Theme.mini ? 6 : 10
             Kicker { text: qsTr("Markets"); color: ambient.tone(Theme.success, ambient.cardMuted, ambient.inkNight) }
             Repeater {
@@ -388,8 +388,6 @@ Item {
         id: blockedCard
         ColumnLayout {
             readonly property var project: ambient.blocked[0] || ({})
-            anchors.fill: parent
-            anchors.margins: Theme.mini ? 16 : 22
             spacing: Theme.mini ? 4 : 8
             Kicker { text: qsTr("Needs you"); color: ambient.tone("#B23224", "#FF9B8A", ambient.inkNight) }
             Title {
@@ -443,8 +441,6 @@ Item {
     Component {
         id: laterCard
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.mini ? 16 : 22
             spacing: 6
             Kicker { text: qsTr("Later today"); color: ambient.tone(Theme.accent, ambient.cardMuted, ambient.inkNight) }
             Repeater {

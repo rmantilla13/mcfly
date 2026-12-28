@@ -60,6 +60,7 @@ SaverBase {
                     color: s.ink
                     readonly property real px: Math.min(left.height * 0.5, left.width * 0.4)
                     font.pixelSize: px
+                    renderTypeQuality: Text.VeryHighRenderTypeQuality
                     fontSizeMode: Text.HorizontalFit
                     minimumPixelSize: 48
                     font.weight: Font.DemiBold

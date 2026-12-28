@@ -94,6 +94,7 @@ SaverBase {
                 color: "white"
                 readonly property real px: Math.min(parent.height * 0.6, parent.width * 0.38)
                 font.pixelSize: px
+                renderTypeQuality: Text.VeryHighRenderTypeQuality
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 40
                 font.weight: Font.DemiBold
