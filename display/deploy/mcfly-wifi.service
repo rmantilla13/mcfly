@@ -1,0 +1,9 @@
+# Rejoins Wi-Fi when NetworkManager has given up on it (mcfly-system says why).
+# Started by mcfly-wifi.timer. Installed by install-pi.sh.
+[Unit]
+Description=McFly Wi-Fi reconnect
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/mcfly-system wifi-recover
