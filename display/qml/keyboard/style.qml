@@ -86,6 +86,7 @@ KeyboardStyle {
         implicitWidth: size
         implicitHeight: size
         layer.enabled: true
+        layer.smooth: true // as in Icon.qml
         layer.samples: 4
         // The fill is a shape of its own that shows or hides: Qt 6.8 doesn't
         // redraw a path whose fill turns from transparent to a color.

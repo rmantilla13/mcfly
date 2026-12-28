@@ -350,7 +350,7 @@ void drawUmbrellaOpen(QPainter &p, double sway, const Palette &pal)
     p.drawLine(QPointF(0, 0), QPointF(0, -9));
     QPainterPath canopy;
     canopy.moveTo(-10, -8);
-    canopy.cubicTo(-9, -15.5, 9, -15.5, 10, -8);
+    canopy.cubicTo(-9, -13, 9, -13, 10, -8);
     // Scalloped hem.
     for (int i = 0; i < 4; ++i) {
         const double x0 = 10 - i * 5;

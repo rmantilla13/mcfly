@@ -5,6 +5,8 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 
+#include "PanelFont.h"
+
 // Stands in for DisplayController: what the theme reads.
 class FakeDevice : public QObject
 {
@@ -32,7 +34,7 @@ Window {
         x: 20
         y: 100
         width: 600
-        model: [{ id: "news", label: "News" }, { id: "ops", label: "Ops" }, { id: "home", label: "Home", color: "#E2604A" }]
+        model: [{ id: "news", label: "News" }, { id: "ops", label: "X" }, { id: "home", label: "Home", color: "#E2604A" }]
         current: "news"
     }
 }
@@ -76,6 +78,7 @@ class TestChips : public QObject
 private slots:
     void initTestCase()
     {
+        QVERIFY2(usePanelFont(), "the Inter font isn't installed");
         qmlRegisterSingletonInstance("McFly.Core", 1, 0, "Device", &m_device);
         m_engine = new QQmlEngine(this);
         m_engine->addImportPath(QStringLiteral(MCFLY_TEST_QML_DIR));
@@ -96,8 +99,8 @@ private slots:
     void tapsLandWithinATouchTarget_data()
     {
         QTest::addColumn<int>("chipHeight");
-        QTest::newRow("48 px chips (Settings, Markets, Boards)") << 48;
-        QTest::newRow("40 px chips (News)") << 40;
+        QTest::newRow("52 px chips") << 52;
+        QTest::newRow("48 px chips (Mini)") << 48;
     }
 
     void tapsLandWithinATouchTarget()

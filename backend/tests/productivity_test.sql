@@ -99,7 +99,7 @@ select tests.eq((select count(*)::int from projects where key in ('fresh', 'k'))
 -- ───────────────────────────── Metrics ─────────────────────────────
 select tests.eq((select value from metrics_latest where key = 'sales.today'), 4280::numeric, 'newest value');
 select tests.eq((select label from metric_settings where key = 'api.p95'), 'API p95', 'label kept');
-select tests.eq(ingest_metrics(:'ops', '[{"key": "Sales.Today", "value": "5100", "unit": "USD", "as_of": "2027-01-01T00:00:00Z"}]'), 1, 'one metric');
+select tests.eq(ingest_metrics(:'ops', '[{"key": "Sales.Today", "value": "5100", "unit": "USD", "as_of": "2099-01-01T00:00:00Z"}]'), 1, 'one metric');
 select tests.eq((select value from metrics_latest where key = 'sales.today'), 5100::numeric, 'key lower-cased, number from a string');
 select tests.eq((select label from metric_settings where key = 'sales.today'), 'Sales today', 'a push without a label keeps the old one');
 select tests.throws($$select ingest_metrics('00000000-0000-0000-0000-00000000a005', '[{"key": "no value"}]')$$, 'metric key % is not usable', 'bad key');
@@ -163,8 +163,9 @@ select tests.eq((select hidden from dashboards where key = 'launch'), true, 'das
 select admin_delete_dashboard(:'dash');
 select tests.eq((select count(*)::int from dashboards), 1, 'dashboard deleted');
 
-select tests.ok((select count(*) from admin_list_events(30, 60)) >= 5, 'lists events');
-select id as ev from admin_list_events(30, 60) where title = 'Gym' \gset
+-- The seeded events have fixed dates: look back far enough to always find them.
+select tests.ok((select count(*) from admin_list_events(36500, 60)) >= 5, 'lists events');
+select id as ev from admin_list_events(36500, 60) where title = 'Gym' \gset
 select admin_delete_event(:'ev');
 select tests.eq((select count(*)::int from events where title = 'Gym'), 0, 'event deleted');
 select tests.eq(admin_delete_calendar(:'cal', 'Home'), 3, 'a calendar removed whole');
@@ -179,6 +180,7 @@ select tests.ok((select count(*) from admin_list_audit()) >= 8, 'changes audited
 -- ───────────────────────────── Retention ─────────────────────────────
 select tests.logout();
 update metrics set as_of = now() - interval '30 days' where key = 'api.p95' and value = 230;
+update events set starts_at = now(), ends_at = now();
 update events set starts_at = now() - interval '100 days', ends_at = now() - interval '100 days' where external_id = 'ev-7';
 select tests.login_service();
 select prune_feed() as pruned \gset

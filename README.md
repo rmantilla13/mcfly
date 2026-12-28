@@ -10,7 +10,7 @@ A voice assistant (Claude or Grok) answers questions about all of it.
 | Part | What it is |
 |---|---|
 | `backend/` | Supabase: Postgres with row-level security, the feed tables, agent keys, and the edge functions (`ingest`, `pair-device`, `admin`, `assistant`, `calendar-sync`, `google-calendar`, `bots`, `notify`) |
-| `display/` | The wall screen: a Qt 6 / QML / C++ kiosk for a Raspberry Pi 5 with a touchscreen. Home, Briefs, Markets (and Metrics), News, Projects, Boards, Calendar, Games, Messages, screen savers, voice |
+| `display/` | The wall screen: a Qt 6 / QML / C++ kiosk for a Raspberry Pi 5 with a touchscreen. Home, Calendar, Messages and Ask in the nav; Briefs, Markets (and Metrics), News, Projects, Boards, Games and Settings behind More; screen savers, voice |
 | `apple/` | The iPhone and Mac app (SwiftUI): the same feeds, pairing a display, Messages with notifications, voice with the color-spectrum glow |
 | `admin/` | The console at mcfly.bot (Next.js + shadcn/ui): agents and their keys, the feeds, displays, settings, audit |
 | `voice/` | The on-device voice service for the Pi: wake word, speech in and out |
@@ -95,7 +95,8 @@ cmake --build build/display -j
 ctest --test-dir build/display
 ```
 
-Useful: `--screen setup|home|briefs|markets|news|projects|boards|calendar|games|messages|saver|ask`,
+Useful: `--screen setup|home|briefs|markets|news|projects|boards|calendar|games|messages|more|settings|settings/<tab>|admin|question|away|saver|ask`
+(`away` with `--demo` only),
 `--screenshot out.png` (saves a picture and quits), `--size 800x480`,
 `MCFLY_IDLE_SECONDS=30`, `MCFLY_SCREENSAVER=ambient|clock|headlines|poster|split|dayline|bento|dial|ticker`,
 `QT_SCALE_FACTOR=1.5` (the 10.1" 1920×1200 panel). To connect it, set

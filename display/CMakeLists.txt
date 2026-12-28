@@ -165,7 +165,6 @@ qt_add_qml_module(mcfly-display
         qml/components/SpectrumGlow.qml
         qml/components/Sparkline.qml
         qml/components/IntradayChart.qml
-        qml/components/StoryCard.qml
         qml/components/Tag.qml
         qml/components/SegmentedControl.qml
         qml/components/TabStrip.qml
@@ -178,16 +177,24 @@ qt_add_qml_module(mcfly-display
         qml/components/Layer.qml
         qml/components/ScreenHeader.qml
         qml/components/MasterDetail.qml
+        qml/components/PushedPage.qml
         qml/components/ChipRow.qml
         qml/components/EmptyState.qml
         qml/components/QrPanel.qml
         qml/components/SuggestionChips.qml
+        qml/components/ListRow.qml
+        qml/components/RowList.qml
+        qml/components/SectionLabel.qml
+        qml/components/NoticeCard.qml
+        qml/components/NextCard.qml
+        qml/components/NeedsList.qml
+        qml/components/Glances.qml
+        qml/components/AskPill.qml
         qml/screens/HomeScreen.qml
         qml/components/Reveal.qml
         qml/components/Ring.qml
         qml/components/StatusDot.qml
         qml/components/MotionClock.qml
-        qml/components/InsightLine.qml
         qml/components/HealthStrip.qml
         qml/screens/HomeLayouts.qml
         qml/screens/HomeBento.qml
@@ -205,6 +212,7 @@ qt_add_qml_module(mcfly-display
         qml/screens/AskCard.qml
         qml/screens/MessagesScreen.qml
         qml/screens/MessageCard.qml
+        qml/screens/MoreScreen.qml
         qml/screens/SettingsSheet.qml
         qml/screensaver/ScreenSaver.qml
         qml/screensaver/ClockSaver.qml

@@ -29,6 +29,9 @@ Item {
     property bool fast: false
     // The skill a tap gives.
     property string skill: ""
+    // How many of each skill the level started with: the ones it has none of
+    // get no button.
+    property var given: ({})
     // The card before a level has been shown and played past.
     property bool briefed: false
     property bool pickerOpen: false
@@ -78,6 +81,7 @@ Item {
         fast = false
         briefed = false
         const left = world.skillsLeft
+        given = Object.assign({}, left)
         const first = skills.find(s => left[s.key] > 0)
         skill = first ? first.key : ""
         remember("level", world.level)
@@ -193,14 +197,14 @@ Item {
                 color: Theme.text
                 font.pixelSize: Theme.fontMd
                 font.weight: Font.DemiBold
-                elide: Text.ElideRight
+                wrapMode: Text.WordWrap
             }
             Label {
                 Layout.fillWidth: true
                 text: game.countLine
                 color: Theme.textMuted
                 font.pixelSize: Theme.fontSm
-                elide: Text.ElideRight
+                wrapMode: Text.WordWrap
             }
         }
         Item {
@@ -211,7 +215,7 @@ Item {
     }
     readonly property string countLine: {
         const toCome = world.total - world.released
-        let line = qsTr("%1 of %2 home").arg(world.saved).arg(world.need)
+        let line = qsTr("%1 home, %2 needed").arg(world.saved).arg(world.need)
         if (world.out > 0)
             line += " · " + qsTr("%1 out").arg(world.out)
         if (toCome > 0 && world.started)
@@ -229,6 +233,7 @@ Item {
         IconButton {
             icon: game.playing ? "pause" : "play"
             enabled: !world.finished
+            opacity: enabled ? 1 : 0
             onClicked: game.briefed ? (game.playing = !game.playing) : game.start()
         }
         IconButton {
@@ -236,6 +241,7 @@ Item {
             kind: game.fast ? "active" : "rest"
             ink: game.fast ? Glass.ink : Theme.text
             enabled: !world.finished
+            opacity: enabled ? 1 : 0
             onClicked: game.fast = !game.fast
         }
         IconButton {
@@ -414,7 +420,7 @@ Item {
                 font.pixelSize: game.slim ? Theme.fontMd : Theme.fontLg
                 font.weight: Font.DemiBold
                 horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
+                wrapMode: Text.WordWrap
             }
             Label {
                 Layout.fillWidth: true
@@ -538,10 +544,15 @@ Item {
             Layout.rightMargin: 4
             spacing: 0
             Label {
-                text: qsTr("Home %1/%2").arg(world.saved).arg(world.need)
+                text: qsTr("%1 home").arg(world.saved)
                 color: Theme.text
                 font.pixelSize: Theme.fontSm
                 font.weight: Font.DemiBold
+            }
+            Label {
+                text: qsTr("%1 needed").arg(world.need)
+                color: Theme.textMuted
+                font.pixelSize: Theme.fontXs
             }
             Label {
                 text: qsTr("Level %1").arg(game.level + 1)
@@ -552,14 +563,14 @@ Item {
 
         // Showing a way through: in place of the skills, which it doesn't take.
         Label {
-            visible: world.demo
+            visible: world.demo && !world.finished
             text: qsTr("Showing a way through")
             color: Theme.text
             font.pixelSize: Theme.fontSm
             font.weight: Font.Medium
         }
         PillButton {
-            visible: world.demo
+            visible: world.demo && !world.finished
             text: qsTr("Stop")
             fill: Theme.surface
             ink: Theme.text
@@ -570,12 +581,13 @@ Item {
             delegate: Item {
                 id: button
                 required property var modelData
-                visible: !world.demo
+                visible: !world.demo && game.given[modelData.key] > 0
                 readonly property int remaining: world.skillsLeft[modelData.key] || 0
                 readonly property bool chosen: game.skill === modelData.key
                 implicitWidth: game.slim ? Theme.touchTarget : Math.min(112, (game.width - 4 * 12) / 5)
                 implicitHeight: game.barHeight
-                opacity: remaining > 0 ? 1 : 0.4
+                // Gone once it's used up, its place kept so the others stay put.
+                opacity: remaining > 0 ? 1 : 0
                 scale: tap.pressed ? 0.94 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.quick } }
 
@@ -611,14 +623,14 @@ Item {
                     width: Math.max(height, countLabel.implicitWidth + 12)
                     height: game.slim ? 24 : 28
                     radius: height / 2
-                    color: button.remaining > 0 ? world.skillColor(button.modelData.key) : Theme.textMuted
+                    color: world.skillColor(button.modelData.key)
                     Label {
                         id: countLabel
                         anchors.centerIn: parent
                         text: button.remaining
                         color: "white"
                         font.pixelSize: Theme.fontXs
-                        font.weight: Font.Bold
+                        font.weight: Font.DemiBold
                     }
                 }
                 TapHandler {
@@ -666,7 +678,14 @@ Item {
                     color: Theme.textMuted
                     font.pixelSize: Theme.fontSm
                 }
-                IconButton { icon: "close"; onClicked: game.pickerOpen = false }
+                // Not a second X beside the one that closes the game.
+                PillButton {
+                    Layout.leftMargin: 12
+                    text: qsTr("Back")
+                    fill: Theme.surface
+                    ink: Theme.text
+                    onClicked: game.pickerOpen = false
+                }
             }
 
             GridView {
@@ -676,7 +695,7 @@ Item {
                 clip: true
                 readonly property int columns: Math.max(4, Math.floor(width / 150))
                 cellWidth: width / columns
-                cellHeight: Math.min(Math.max(cellWidth * 0.8, Theme.touchTarget + 12), 130)
+                cellHeight: Math.min(Math.max(cellWidth * 0.86, Theme.touchTarget + 12), 140)
                 model: game.levelCount
                 delegate: Item {
                     id: tile
@@ -714,13 +733,13 @@ Item {
                                 color: Theme.textMuted
                                 font.pixelSize: Theme.fontXs
                                 horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
+                                wrapMode: Text.WordWrap
                             }
                             Label {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: tile.won ? "★".repeat(game.stars(game.best[tile.index], tile.info.need, tile.info.total)) : " "
                                 color: Theme.warning
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fontXs
                             }
                         }
                         TapHandler {

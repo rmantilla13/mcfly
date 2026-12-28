@@ -270,7 +270,7 @@ def sink_is_muted(returncode: int, output: str) -> bool:
 
 
 def speakers_muted() -> bool:
-    """True when the gear menu has turned the screen speakers off.
+    """True when the display's settings have turned the screen speakers off.
 
     Opening HDMI anyway would keep the panel's amplifier awake, which is the
     hiss, and the reply would be thrown away."""
@@ -293,7 +293,7 @@ def aplay_env(device: str) -> dict[str, str] | None:
     """With no device given, play on the screen.
 
     When the display user's PipeWire session is up, replies go to its default
-    sink: the same one the gear menu mutes and turns down. Naming the HDMI
+    sink: the same one the display's settings mute and turn down. Naming the HDMI
     card in that case opens the panel directly, so the switch does nothing
     and the speakers hiss. Without PipeWire, ALSA's card 0 is sometimes the
     USB mic (which has no speaker), so name the panel's card instead."""
@@ -322,7 +322,7 @@ class AplayPlayer:
     def play(self, rate: int, chunks: Iterable[bytes], stop: threading.Event) -> None:
         # An explicit output_device is left alone: it may be a speaker other
         # than the screen. The default path is the screen, and it stays shut
-        # while the gear menu has the speakers off.
+        # while the display's settings have the speakers off.
         if not self.device and speakers_muted():
             log.info("screen speakers are off; not playing")
             return

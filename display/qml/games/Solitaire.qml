@@ -418,8 +418,8 @@ Item {
     }
 
     readonly property string statusText: won ? qsTr("You win!")
-        : finishing ? qsTr("Going home…")
-        : moves === 0 ? qsTr("Tap a card to move it")
+        : finishing ? qsTr("The rest go home")
+        : moves === 0 ? qsTr("Tap a card to move")
         : qsTr("%1 of 52 home").arg(home)
 
     // ---- Controls: undo, a new game, how many to draw, and the score
@@ -428,17 +428,20 @@ Item {
         Row {
             spacing: 12
             IconButton {
-                objectName: "solitaire:undo"
-                icon: "undo"
-                enabled: game.history.length > 0 && !game.won && !game.finishing
-                onClicked: game.undo()
-            }
-            IconButton {
                 objectName: "solitaire:new"
                 icon: "refresh"
                 fill: game.won ? Glass.primary : Theme.surface
                 ink: game.won ? "white" : Theme.text
                 onClicked: game.deal()
+            }
+            // Last, and only while there's a move to take back; its place is
+            // kept, so nothing beside it moves.
+            IconButton {
+                objectName: "solitaire:undo"
+                icon: "undo"
+                enabled: game.history.length > 0 && !game.won && !game.finishing
+                opacity: enabled ? 1 : 0
+                onClicked: game.undo()
             }
         }
     }
@@ -460,7 +463,7 @@ Item {
                 delegate: Rectangle {
                     required property var modelData
                     implicitWidth: Math.max(88, chip.implicitWidth + 32)
-                    implicitHeight: 64
+                    implicitHeight: Math.max(64, chip.implicitHeight + 8)
                     radius: Theme.radiusSm
                     color: Theme.surface
                     Column {
@@ -492,18 +495,16 @@ Item {
         x: game.width - game.sideWidth
         y: 0
         width: game.sideWidth
-        spacing: Math.max(4, Math.min(game.gap, (game.height - 56 - 64 * 3 - 60) / 3))
+        spacing: Math.max(4, Math.min(game.gap, (game.height - 64 * 4) / 3))
         Label {
             width: parent.width
-            height: 56
+            height: Math.max(64, implicitHeight)
             verticalAlignment: Text.AlignVCenter
             text: game.statusText
             color: game.won ? Theme.success : Theme.text
             font.pixelSize: Theme.fontMd
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
         }
         Loader { sourceComponent: buttons }
         Loader { sourceComponent: drawSwitch }

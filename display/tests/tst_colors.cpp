@@ -1,3 +1,4 @@
+#include <QPainter>
 #include <QSet>
 #include <QSignalSpy>
 #include <QtTest>
@@ -185,6 +186,36 @@ private slots:
         QVERIFY(board.done());
         board.setSaved(QStringLiteral("nonsense"));
         QCOMPARE(board.painted(), 0);
+    }
+
+    // At 1.5 pixels a unit (the 10.1" panel) a picture's squares still meet:
+    // nothing behind it shows between them, small in a tile or done on the board.
+    void picturesHaveNoSeams()
+    {
+        for (const bool preview : {true, false}) {
+            ColorByNumberBoard board;
+            board.setPreview(preview);
+            board.setPicture(0);
+            board.setSize(preview ? QSizeF(49, 41) : QSizeF(403, 301));
+            if (!preview)
+                board.setSaved(QString(board.total(), QLatin1Char('1')));
+            QImage image(QSize(qRound(board.width() * 1.5), qRound(board.height() * 1.5)), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::Antialiasing); // as QQuickPaintedItem does
+            painter.scale(image.width() / board.width(), image.height() / board.height());
+            board.paint(&painter);
+            painter.end();
+            int seen = 0, half = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x) {
+                    const int alpha = qAlpha(image.pixel(x, y));
+                    seen += alpha > 0;
+                    half += alpha > 0 && alpha < 255;
+                }
+            QVERIFY(seen > image.width() * image.height() / 4);
+            QCOMPARE(half, 0);
+        }
     }
 
     void boardZoomsAndPans()

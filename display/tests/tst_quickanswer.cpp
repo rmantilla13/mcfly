@@ -5,10 +5,13 @@
 #include <QNetworkProxy>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QTimer>
 #include <QWebSocket>
 #include <QWebSocketServer>
 
+#include "PanelFont.h"
 #include "backend/SupabaseClient.h"
 #include "models/Assistant.h"
 #include "models/FeedStore.h"
@@ -96,6 +99,7 @@ class TestQuickAnswer : public QObject
 private slots:
     void initTestCase()
     {
+        QVERIFY2(usePanelFont(), "the Inter font isn't installed");
         QCoreApplication::setOrganizationName("McFly-tests");
         QCoreApplication::setApplicationName("tst_quickanswer");
         QSettings().clear();
@@ -346,6 +350,7 @@ private slots:
         const ChatModel *rows = m_ai->messages();
         QCOMPARE(rows->count(), 2);
         QVERIFY(!rows->at(1).interrupted);
+        QTRY_COMPARE(m_voice->state(), QStringLiteral("speaking")); // word of it is a message behind
         call("followUp");
         QVERIFY(rows->at(1).interrupted);
         QVERIFY(!rows->at(1).note);
@@ -410,6 +415,51 @@ private slots:
         QCOMPARE(m_quick->property("stateLabel").toString(), QStringLiteral("Thinking…"));
         QTRY_COMPARE(phase(), QStringLiteral("done"));
         QTRY_COMPARE(spokenTexts().size(), 1);
+    }
+
+    // The words large, the rest quiet, and the buttons whole under them.
+    void buttonsSitUnderTheAnswer()
+    {
+        auto *card = qobject_cast<QQuickItem *>(m_quick);
+        auto item = [this](const char *name) { return m_quick->findChild<QQuickItem *>(QLatin1String(name)); };
+        auto rect = [card](QQuickItem *i) { return i->mapRectToItem(card, QRectF(0, 0, i->width(), i->height())); };
+        QQuickItem *words = item("quickWords"), *quiet = item("quickQuiet");
+        QQuickItem *stop = item("quickStop"), *open = item("quickOpenChat");
+        QVERIFY(words && quiet && stop && open);
+
+        // In a window, as the other tests don't need: only there are things laid out.
+        QQuickWindow window;
+        window.resize(1280, 800);
+        card->setSize(window.size());
+        card->setParentItem(window.contentItem());
+        window.show();
+        const auto leave = qScopeGuard([card] { card->setParentItem(nullptr); });
+
+        m_speakMs = 5000; // still being read
+        call("start");
+        QVERIFY(!open->isVisible());
+        call("hear", QStringLiteral("how are the markets"));
+        // What it heard stays large until there's an answer.
+        QCOMPARE(words->property("text").toString(), QStringLiteral("“How are the markets”"));
+        QCOMPARE(quiet->property("text").toString(), QStringLiteral("Thinking…"));
+        QTRY_COMPARE(phase(), QStringLiteral("done"));
+        QCOMPARE(words->property("text").toString(), m_ai->replyText());
+        QCOMPARE(quiet->property("text").toString(), QStringLiteral("“How are the markets”"));
+        QVERIFY(words->property("font").value<QFont>().pixelSize() > quiet->property("font").value<QFont>().pixelSize());
+        QTest::qWait(300);
+        for (QQuickItem *button : {open, stop}) {
+            QVERIFY(button->isVisible());
+            QVERIFY(button->height() >= 64);
+            QVERIFY(rect(button).top() >= rect(words).bottom());
+            QVERIFY(rect(button).bottom() < card->height());
+        }
+        QVERIFY(rect(stop).left() - rect(open).right() >= 8);
+        QCOMPARE(stop->property("text").toString(), QStringLiteral("Stop"));
+        QSignalSpy openChat(m_quick, SIGNAL(openChat()));
+        QMetaObject::invokeMethod(open, "clicked");
+        QCOMPARE(openChat.count(), 1);
+        QMetaObject::invokeMethod(stop, "clicked");
+        QCOMPARE(phase(), QStringLiteral("hidden"));
     }
 };
 

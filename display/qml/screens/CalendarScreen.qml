@@ -4,49 +4,186 @@ import QtQuick.Layouts
 import McFly
 import McFly.Core
 
-// Calendar: the next days as an agenda, with the week along the top. Events
-// come from the calendar agents, colored by calendar. The picked day sits
-// large beside the agenda on the wide tiers, over it on Tall; the 7" panel
-// has the strip and the agenda alone. The day view's now line glides down
-// on each minute; the agenda settles in as the page shows.
-//
-// How full a day is shows in colour, as on the phone and the console
-// (FeedStore::dayLoad): events that run straight into the next are edged
-// amber, ones that clash red, with a red bar beside the hours where they
-// overlap; a column beside the hours warms where the day is booked; a line
-// under the date names the busiest stretch and counts the clashes; a day
-// with one gets a red dot first in the week strip.
+// Calendar: one day at a time, today first. The week is a button a day along
+// the top; what comes after it is behind Later, a row a day. A day reads as a
+// list (when, whose calendar by its colour, what and where, then its reminders
+// and to-dos) or as hours, with what overlaps side by side.
 Item {
     id: calendar
     property bool shown: true
     // The page picked, under the assistant panel too: it settles in as
     // this turns true, not again when the panel goes.
     property bool isCurrent: true
-    // Loops and glides run only while someone can see them.
-    readonly property bool moving: shown && !Device.idle && Device.animatedTiles
-    Reveal { id: rv; shown: calendar.isCurrent }
-    property string pickedDay: Store.today
-    readonly property var dayInfo: Store.eventDays.find(d => d.day === pickedDay) || ({})
-    readonly property var dayEvents: dayInfo.events || []
-    function closeDetail() { md.closeDetail() }
 
-    function addDays(iso, n) {
-        const d = new Date(iso + "T12:00:00")
-        d.setDate(d.getDate() + n)
-        return Qt.formatDate(d, "yyyy-MM-dd")
+    // "" is today, so midnight moves it on by itself; "later" is the list of
+    // days after the week; else a day, yyyy-MM-dd, until it is over.
+    property string picked: ""
+    property bool hours: false
+    readonly property var week: Store.eventDays.slice(0, 7)
+    readonly property var laterDays: Store.eventDays.slice(7)
+    readonly property bool laterOpen: picked === "later" && laterDays.length > 0
+    readonly property var info: Store.eventDays.find(d => d.day === picked) || week[0] || ({})
+    readonly property string day: info.day || ""
+    readonly property bool beyond: laterDays.some(d => d.day === day)
+    readonly property var events: info.events || []
+    readonly property var tasks: info.tasks || []
+    readonly property bool free: !info.countLabel
+    // By the hour or as a list; a day with only to-dos has no hours to show.
+    readonly property bool byHour: hours && events.length > 0
+    // Anything to show at all: a subscription, or what an agent put here.
+    readonly property bool hasCalendar: Store.calendarSources.length > 0 || Store.events.length > 0 || Store.eventDays.some(d => !!d.countLabel)
+
+    // The store's clock, on the minute (nowAngle is a quarter degree a minute).
+    readonly property real nowMs: {
+        const d = new Date(Store.today + "T00:00:00")
+        d.setMinutes(Store.nowAngle * 4)
+        return d.getTime()
     }
-    function eventsOn(iso) { return (Store.eventDays.find(d => d.day === iso) || ({})).events || [] }
-    function clashesOn(iso) { return ((Store.eventDays.find(d => d.day === iso) || ({})).conflictCount || 0) > 0 }
-    // An event's edge: red when it clashes, amber when it runs straight into the next.
-    function clashColor(kind) { return kind === "conflict" ? Theme.danger : kind === "backToBack" ? Theme.warning : "transparent" }
-    // Anything to show at all: a subscription, or events an agent pushed.
-    readonly property bool hasCalendar: Store.calendarSources.length > 0 || Store.events.length > 0
+    function isPast(event) { return event.endMs <= nowMs }
+    function isNow(event) { return day === Store.today && !event.all_day && event.startMs <= nowMs && event.endMs > nowMs }
 
-    // Small caps over a part of the day tile.
-    component Kicker: Label {
-        font.pixelSize: Theme.fontXs
-        font.weight: Font.DemiBold
-        font.letterSpacing: 1.2
+    function pick(what) { picked = what; settle("") }
+    function closeDetail() { hours = false; pick("") }
+    // Where a day opens: at one event, or at now on today, or at its first.
+    // Not on a sync, which leaves the page where it was.
+    property string target: ""
+    function settle(id) {
+        target = id
+        Qt.callLater(place)
+        placeAgain.restart()
+    }
+    // Rows that wrap find their height a frame later, a page just made its own.
+    Timer { id: placeAgain; interval: Theme.smooth; onTriggered: calendar.place() }
+    function place() {
+        const next = target ? events.findIndex(e => e.id === target) : events.findIndex(e => !e.all_day && !isPast(e))
+        const at = next < 0 && events.length > 0 && !target ? events.length - 1 : next
+        // A target that is no event is one of the reminders and to-dos, under them.
+        const row = laterOpen ? null : at >= 0 ? rows.itemAt(at) : taskRows.itemAt(tasks.findIndex(t => t.id === target))
+        if (row)
+            row.parent.forceLayout()
+        // The first with a time comes after the all-day ones: keep those in view too.
+        const top = !row || (!target && events.slice(0, at).every(e => e.all_day)) ? 0 : row.y - 10 // clear of the fade
+        list.contentY = Math.max(0, Math.min(top, list.contentHeight - list.height))
+        const timed = events.filter(e => !e.all_day)
+        const ahead = timed.find(e => !isPast(e))
+        const now = day === Store.today ? grid.hourOf(nowMs) : 0
+        const start = ahead ? grid.hourOf(ahead.startMs) : 0
+        // At now, or at what is next when that is too far down to show with it.
+        const from = now > 0 && (!ahead || (start - now + 2) * grid.perHour < gridView.height) ? now : start
+        // From a whole hour a little before, its label clear of the fade.
+        gridView.contentY = Math.max(0, Math.min(grid.yOf(Math.floor(from - 0.25)) - gridView.fadeHeight - 10,
+                                                 gridView.contentHeight - gridView.height))
+    }
+    onIsCurrentChanged: if (isCurrent) settle("")
+    onHoursChanged: settle(target)
+    Component.onCompleted: settle("")
+
+    Reveal { id: rv; shown: calendar.isCurrent }
+    TextMetrics { id: timeSize; text: "12:30 pm"; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; font.features: ({ "tnum": 1 }) }
+
+    // One button of the row along the top: a word over a number (or a glyph),
+    // and a dot when something is on.
+    component DayButton: Item {
+        id: button
+        property string word: ""
+        property string number: ""
+        property string glyph: ""
+        property bool chosen: false
+        property color dot: "transparent"
+        readonly property color ink: chosen ? Glass.ink : Theme.text
+        signal clicked()
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        implicitHeight: Theme.mini ? Theme.touchTarget : Theme.wide ? 116 : 100
+        Lens {
+            anchors.fill: parent
+            kind: button.chosen ? "active" : "rest"
+            shadow: 0
+            radius: Theme.radiusSm
+        }
+        Column {
+            anchors.centerIn: parent
+            // Room under the number for the dot, there or not.
+            anchors.verticalCenterOffset: Theme.mini ? -4 : -7
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: button.word
+                color: button.chosen ? Glass.ink : Theme.textMuted
+                font.pixelSize: Theme.mini ? Theme.fontXs : Theme.fontSm
+                font.weight: Font.Medium
+            }
+            Item {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.max(number.implicitWidth, 28)
+                height: number.implicitHeight
+                Label {
+                    id: number
+                    anchors.centerIn: parent
+                    text: button.number
+                    color: button.ink
+                    font.pixelSize: Theme.mini ? Theme.fontMd : Theme.fontMd + 4
+                    font.weight: Font.DemiBold
+                }
+                Icon { anchors.centerIn: parent; visible: button.glyph.length > 0; name: button.glyph; size: Theme.mini ? 20 : 26; color: button.ink }
+            }
+        }
+        Rectangle {
+            objectName: "dayDot"
+            visible: button.dot.a > 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height - height - (Theme.mini ? 6 : 12)
+            width: Theme.mini ? 6 : 8
+            height: width
+            radius: width / 2
+            color: button.dot
+        }
+        TapHandler { onTapped: button.clicked() }
+    }
+
+    // Another day as a row: what is on it, and a tap opens it.
+    component DayRow: ListRow {
+        property var info: ({})
+        inset: list.bleed
+        title: info.heading || ""
+        detail: info.line || ""
+        value: info.countLabel || ""
+        valueColor: Theme.textMuted
+        chevron: true
+        onClicked: calendar.pick(info.day)
+    }
+
+    // One thing on the day: when, a bar in its calendar's colour, what it is
+    // and where or whose. Read, not tapped.
+    component Entry: ListRow {
+        id: entry
+        property string from: ""
+        property string until: ""
+        property color bar: "transparent"
+        width: list.width
+        inset: list.bleed
+        enabled: false
+        detailLines: 4
+        leading: [
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.ceil(timeSize.width) + 4
+                Label { text: entry.from; color: Theme.text; font: timeSize.font }
+                Label {
+                    visible: text.length > 0
+                    text: entry.until
+                    color: Theme.textMuted
+                    font.pixelSize: Theme.fontXs
+                    font.features: ({ "tnum": 1 })
+                }
+            },
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 5
+                height: Theme.mini ? 40 : 52
+                radius: 2.5
+                color: entry.bar
+            }
+        ]
     }
 
     // One day as hours down the side and its events as blocks where they
@@ -55,34 +192,29 @@ Item {
     // title, so a short event takes a little more room than its time.
     component DayGrid: Item {
         id: grid
-        property var events: []   // the day's timed events, by start
-        property var conflicts: [] // [{ startMs, endMs }] where two or more run at once
-        property var heat: []      // [{ hour, color }] for each booked quarter hour
-        property string day: ""   // yyyy-MM-dd
-        property color ink: Theme.text
-        property color inkMuted: Theme.textMuted
-        property color fill: Theme.surface
-        property color stroke: Theme.divider
+        property var events: [] // the day's timed events, by start
+        property string day: "" // yyyy-MM-dd
+        signal picked(string id)
 
-        readonly property int gutter: 58
-        readonly property int minBlock: 40   // a line of title
-        readonly property int roomy: 86      // two lines of title and the time
-        readonly property int pad: 10   // half an hour label, above and below
-        readonly property real dayStart: new Date(day + "T00:00:00").getTime()
-        function hourOf(ms) { return Math.max(0, Math.min(24, (ms - dayStart) / 3600000)) }
+        readonly property int perHour: Theme.wide ? 92 : Theme.tall ? 88 : Theme.mini ? 64 : 76
+        readonly property int pad: 14 // half an hour's label, above and below
+        readonly property int gutter: Math.ceil(hourSize.width) + 16
+        readonly property int margin: Theme.mini ? 5 : 6 // a block's, above and below its words
+        readonly property int minBlock: Math.ceil(titleSize.height) + 2 * margin
+
+        function hourOf(ms) { // by the clock: a day the clocks change isn't 24 hours long
+            const d = new Date(ms), on = Qt.formatDate(d, "yyyy-MM-dd")
+            return on < day ? 0 : on > day ? 24 : d.getHours() + d.getMinutes() / 60
+        }
         // 8 am to 8 pm, or wider to take in the first and last events.
         readonly property int firstHour: Math.min(8, ...events.map(e => Math.floor(hourOf(e.startMs))))
         readonly property int lastHour: Math.max(20, ...events.map(e => Math.ceil(hourOf(e.endMs))))
-        readonly property real perHour: (height - 2 * pad) / Math.max(1, lastHour - firstHour)
         function yOf(hour) { return pad + (hour - firstHour) * perHour }
-        readonly property int step: perHour >= 40 ? 1 : perHour >= 20 ? 2 : 3
-        readonly property var marks: {
-            const out = []
-            for (let h = Math.ceil(firstHour / step) * step; h <= lastHour; h += step)
-                out.push(h)
-            return out
-        }
-        function hourLabel(h) { return Qt.formatTime(new Date(2000, 0, 1, h), "h AP").toLowerCase() }
+        implicitHeight: yOf(lastHour) + pad
+
+        TextMetrics { id: hourSize; text: "12 pm"; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs }
+        FontMetrics { id: titleSize; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
+        FontMetrics { id: whenSize; font.family: Theme.fontFamily; font.pixelSize: Theme.fontXs }
 
         // Each block's place: lanes side by side within a run of blocks that
         // overlap, as many lanes as the run needs.
@@ -96,8 +228,9 @@ Item {
                 for (const b of run)
                     b.lanes = lanes
             }
+            const floor = yOf(lastHour)
             for (const e of events) {
-                const top = Math.min(yOf(hourOf(e.startMs)), height - pad - minBlock)
+                const top = Math.min(yOf(hourOf(e.startMs)), floor - minBlock)
                 const bottom = Math.max(top + minBlock, yOf(hourOf(e.endMs)))
                 if (run.length > 0 && top >= runEnd) {
                     close()
@@ -119,464 +252,377 @@ Item {
             }
             if (run.length > 0)
                 close()
-            // A short block grows to two lines of title and its time where
-            // nothing sits right under it; its top stays at its start. One
-            // that is over stops short of now, so it never reads as on now.
-            const now = isToday ? yOf(hourOf(nowMs)) : height
+            // A short block grows to fit its words where nothing sits right
+            // under it; its top stays at its start.
             for (const b of out) {
-                let limit = b.event.past ? Math.min(height - pad, now - 3) : height - pad
+                let limit = floor
                 for (const o of out) {
                     const beside = o.lane / o.lanes >= (b.lane + 1) / b.lanes || b.lane / b.lanes >= (o.lane + 1) / o.lanes
                     if (o.top > b.top && !beside)
                         limit = Math.min(limit, o.top)
                 }
-                b.height = Math.max(b.height, Math.min(roomy, limit - b.top))
+                const room = Math.max(40, (width - gutter) / b.lanes - 36)
+                const title = titleSize.advanceWidth(b.event.title)
+                const beside = words => title + 16 + whenSize.advanceWidth(words) <= room
+                const lines = title <= room ? 1 : Math.ceil(title / room * 1.15) // words don't fill a line
+                b.when = [b.event.timeLabel, b.event.place].filter(s => !!s).join(", ")
+                const need = 2 * margin + 4 + lines * titleSize.height + (beside(b.when) ? 0 : whenSize.height)
+                b.height = Math.max(b.height, Math.min(need, limit - b.top))
+                // No second line: the time alone, where that fits beside the title.
+                if (b.height < need && beside(b.event.timeLabel))
+                    b.when = b.event.timeLabel
+                b.tight = lines > Math.floor((b.height - margin) / titleSize.height)
             }
             return out
         }
 
-        // On the minute: Store.nowAngle moves then.
-        readonly property real nowMs: Store.nowAngle >= 0 ? Date.now() : 0
-        readonly property bool isToday: day === Store.today
-
         // The hours.
         Repeater {
-            model: grid.marks
+            model: grid.lastHour - grid.firstHour + 1
             delegate: Item {
-                required property int modelData
-                y: grid.yOf(modelData)
+                required property int index
+                y: grid.yOf(grid.firstHour + index)
                 width: grid.width
                 Label {
                     y: -Math.round(height / 2)
-                    width: grid.gutter - 12
-                    horizontalAlignment: Text.AlignRight
-                    text: grid.hourLabel(modelData)
-                    color: grid.inkMuted
-                    font.pixelSize: Theme.fontXs - 1
+                    text: Qt.formatTime(new Date(2000, 0, 1, grid.firstHour + parent.index), "h AP").toLowerCase()
+                    color: Theme.textMuted
+                    font.pixelSize: Theme.fontXs
                 }
-                Rectangle { x: grid.gutter; width: grid.width - grid.gutter; height: 1; color: Qt.rgba(grid.ink.r, grid.ink.g, grid.ink.b, 0.12) }
+                Rectangle { x: grid.gutter; width: grid.width - grid.gutter; height: 1; color: Theme.divider; opacity: 0.6 }
             }
         }
 
-        // How booked the hours around each moment are: a column beside the
-        // hours, clear when free, amber as it fills, red where it's packed.
-        Repeater {
-            model: grid.heat
-            delegate: Rectangle {
-                required property var modelData
-                visible: modelData.hour >= grid.firstHour && modelData.hour < grid.lastHour
-                x: grid.gutter - 9
-                y: grid.yOf(modelData.hour)
-                width: 5
-                height: Math.max(1, grid.perHour / 4 + 0.5)
-                color: modelData.color
-            }
+        // Now, on today. Under the events: across one it would strike out its title.
+        Rectangle {
+            id: nowLine
+            objectName: "nowLine"
+            readonly property real hour: grid.hourOf(calendar.nowMs)
+            visible: grid.day === Store.today && hour >= grid.firstHour && hour <= grid.lastHour
+            x: grid.gutter - 6
+            y: grid.yOf(hour) - 1
+            width: grid.width - x
+            height: 3
+            radius: 1.5
+            color: Theme.accent
+            Rectangle { x: -6; anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13; radius: 6.5; color: Theme.accent }
         }
 
-        // Where two run at once, a red bar beside the heat, where no block
-        // (grown past its time to fit its title) can cover it.
-        Repeater {
-            model: grid.conflicts
-            delegate: Rectangle {
-                required property var modelData
-                x: grid.gutter - 3
-                y: grid.yOf(grid.hourOf(modelData.startMs))
-                width: 3
-                height: Math.max(6, grid.yOf(grid.hourOf(modelData.endMs)) - y)
-                radius: 1.5
-                color: Theme.danger
-            }
-        }
-
-        // The events.
+        // The events. One whose words don't all fit opens in the list, whole.
         Repeater {
             model: grid.blocks
             delegate: Rectangle {
                 id: block
+                objectName: "hourBlock"
                 required property var modelData
                 readonly property var event: modelData.event
+                readonly property bool past: calendar.isPast(event)
                 readonly property real laneWidth: (grid.width - grid.gutter) / modelData.lanes
                 x: grid.gutter + modelData.lane * laneWidth
                 y: modelData.top + 1
-                width: laneWidth - 4
-                height: modelData.height - 3
-                radius: 12
-                color: grid.fill
-                border.width: event.now || event.clash ? 2 : 1
-                border.color: event.clash ? calendar.clashColor(event.clash) : event.now ? event.color : grid.stroke
-                opacity: event.past ? 0.6 : 1
+                width: laneWidth - (modelData.lane < modelData.lanes - 1 ? 8 : 0)
+                // One that is over stops short of now, so it never reads as on.
+                height: (past && grid.day === Store.today
+                         ? Math.max(grid.minBlock, Math.min(modelData.height, nowLine.y - 3 - modelData.top)) : modelData.height) - 2
+                radius: Math.min(12, height / 3)
+                color: tap.pressed ? Theme.surfaceAlt : Theme.surface
                 clip: true
-                Rectangle { x: 8; y: 8; width: 4; height: block.height - 16; radius: 2; color: block.event.color }
-                Column {
-                    x: 20
-                    y: 8
-                    width: block.width - 28
-                    spacing: 1
+                Rectangle { x: 8; y: 8; width: 5; height: block.height - 16; radius: 2.5; color: block.event.color; opacity: block.past ? 0.5 : 1 }
+                Flow {
+                    id: words
+                    x: 24
+                    y: grid.margin - 1
+                    width: (nowWord.visible ? nowWord.x : block.width) - 34
+                    spacing: 0
+                    opacity: block.past ? 0.5 : 1
                     Label {
                         id: blockTitle
-                        width: parent.width
+                        width: Math.min(titleSize.advanceWidth(text) + 16, words.width)
                         text: block.event.title
-                        color: grid.ink
-                        font.pixelSize: Theme.fontSm
+                        color: Theme.text
+                        font.pixelSize: block.modelData.tight ? Theme.fontXs : Theme.fontSm
                         font.weight: Font.DemiBold
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: block.height >= 62 ? 2 : 1
+                        wrapMode: Text.Wrap
+                        maximumLineCount: Math.max(1, Math.floor((block.height - grid.margin) / titleSize.height))
                         elide: Text.ElideRight
                     }
                     Label {
-                        visible: block.height >= blockTitle.height + 30
-                        width: parent.width
-                        text: [block.event.timeLabel, block.event.location].filter(s => !!s).join(" · ")
-                        color: grid.inkMuted
+                        // Gone where it would be cut in half.
+                        opacity: words.y + y + height <= block.height ? 1 : 0
+                        width: Math.min(implicitWidth, words.width)
+                        topPadding: y > 0 ? 0 : blockTitle.baselineOffset - whenSize.ascent
+                        text: block.modelData.when
+                        color: block.event.clash === "conflict" ? Theme.danger : Theme.textMuted
                         font.pixelSize: Theme.fontXs
                         elide: Text.ElideRight
                     }
                 }
-            }
-        }
-
-        // Now, on today: it glides down to each new minute.
-        Rectangle {
-            readonly property real hour: grid.hourOf(grid.nowMs)
-            visible: grid.isToday && hour >= grid.firstHour && hour <= grid.lastHour
-            x: grid.gutter - 5
-            y: grid.yOf(hour) - 1
-            Behavior on y {
-                enabled: calendar.moving
-                NumberAnimation { duration: Theme.glide * 2; easing.type: Easing.InOutSine }
-            }
-            width: grid.width - grid.gutter + 5
-            height: 2
-            color: Theme.danger
-            Rectangle { x: -1; y: -4; width: 10; height: 10; radius: 5; color: Theme.danger }
-        }
-    }
-
-    // The picked day, large. Beside the agenda (`roomy`) it is a day view:
-    // the hours with the events where they fall, then the calendars they come
-    // from and how fresh each is (or, with none yet, the code to add one).
-    // Over the agenda on Tall it's a short summary: two rows of time and title.
-    component DayTile: GradientTile {
-        id: dayTile
-        property bool live: true
-        property bool roomy: true
-        radius: Theme.radius
-        colors: [Theme.glowBlue, Theme.glowCoral, Theme.glowAmber, Theme.glowCream]
-        seed: 5.1
-        rings: 1
-        active: calendar.shown && live
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.tall ? 22 : Theme.compact ? 24 : 32
-            spacing: Theme.tall ? 4 : 10
-            Kicker { color: dayTile.inkMuted; text: Qt.formatDate(new Date(calendar.pickedDay + "T12:00:00"), "dddd").toUpperCase() }
-            Label { text: Qt.formatDate(new Date(calendar.pickedDay + "T12:00:00"), "MMMM d"); color: dayTile.ink; font.pixelSize: Theme.tall ? Theme.fontLg + 4 : Theme.fontXl; font.weight: Font.Medium }
-            Label {
-                text: calendar.dayEvents.length === 0 ? qsTr("Nothing planned")
-                    : calendar.dayEvents.length === 1 ? qsTr("1 event") : qsTr("%1 events").arg(calendar.dayEvents.length)
-                color: dayTile.inkMuted
-                font.pixelSize: Theme.fontSm
-            }
-            // The busiest stretch and what clashes, each when there is one.
-            Flow {
-                visible: !!(calendar.dayInfo.busiestLabel || calendar.dayInfo.conflictLabel || calendar.dayInfo.backToBackLabel)
-                Layout.fillWidth: true
-                Layout.topMargin: 2
-                spacing: 16
-                Repeater {
-                    model: [
-                        { text: calendar.dayInfo.busiestLabel || "", dot: Theme.warning },
-                        { text: calendar.dayInfo.conflictLabel || "", dot: Theme.danger },
-                        { text: calendar.dayInfo.backToBackLabel || "", dot: Theme.warning }
-                    ].filter(p => p.text)
-                    delegate: Row {
-                        required property var modelData
-                        spacing: 7
-                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 9; height: 9; radius: 4.5; color: modelData.dot }
-                        Label { text: modelData.text; color: dayTile.ink; font.pixelSize: Theme.fontSm - 1; font.weight: Font.DemiBold }
-                    }
-                }
-            }
-            Item { implicitHeight: Theme.tall ? 4 : 8 }
-
-            // Tall: time and title on one line.
-            Repeater {
-                model: dayTile.roomy ? [] : calendar.dayEvents.slice(0, 2)
-                delegate: RowLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: 12
-                    Rectangle { width: 10; height: 10; radius: 5; color: modelData.color }
-                    Label { text: modelData.startLabel; color: dayTile.inkMuted; font.pixelSize: Theme.fontSm; Layout.preferredWidth: 90 }
-                    Label { Layout.fillWidth: true; text: modelData.title; color: dayTile.ink; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                    Rectangle { visible: !!modelData.clash; width: 10; height: 10; radius: 5; color: calendar.clashColor(modelData.clash) }
-                }
-            }
-            Item { visible: !dayTile.roomy; Layout.fillHeight: true }
-
-            // Beside the agenda: all-day events, then the hours with the rest.
-            Repeater {
-                model: dayTile.roomy ? calendar.dayEvents.filter(e => e.all_day) : []
-                delegate: RowLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: 12
-                    Rectangle { Layout.preferredWidth: 10; Layout.preferredHeight: 10; radius: 5; color: modelData.color }
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("All day · %1").arg(modelData.title)
-                        color: dayTile.ink
-                        font.pixelSize: Theme.fontSm
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                    }
-                }
-            }
-            DayGrid {
-                visible: dayTile.roomy && calendar.hasCalendar
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                events: calendar.dayEvents.filter(e => !e.all_day)
-                conflicts: calendar.dayInfo.conflicts || []
-                heat: calendar.dayInfo.heatSlots || []
-                day: calendar.pickedDay
-                ink: dayTile.ink
-                inkMuted: dayTile.inkMuted
-                fill: dayTile.glassFill
-                stroke: dayTile.glassStroke
-            }
-
-            // No calendar at all yet: the code that adds one, on the tile.
-            Item { visible: dayTile.roomy && !calendar.hasCalendar; Layout.fillHeight: true }
-            ColumnLayout {
-                visible: dayTile.roomy && !calendar.hasCalendar && Store.mode !== "pairing"
-                Layout.fillWidth: true
-                spacing: 6
-                Rectangle {
-                    Layout.preferredWidth: Theme.wide ? 168 : 144
-                    Layout.preferredHeight: Layout.preferredWidth
-                    Layout.bottomMargin: 10
-                    radius: 16
-                    color: "white"
-                    Image {
-                        anchors.centerIn: parent
-                        width: parent.width - 16
-                        height: width
-                        source: "image://qr/" + encodeURIComponent("https://mcfly.bot/calendars")
-                        sourceSize: Qt.size(width, width)
-                        smooth: false
-                    }
-                }
-                Label { text: qsTr("Add a calendar"); color: dayTile.ink; font.pixelSize: Theme.fontMd - 2; font.weight: Font.DemiBold }
                 Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Scan to paste a Google, iCloud or Outlook link on your phone. McFly reads it every 15 minutes.")
-                    color: dayTile.inkMuted
-                    font.pixelSize: Theme.fontSm - 1
-                    wrapMode: Text.WordWrap
-                }
-                Label { text: "mcfly.bot/calendars"; color: dayTile.ink; font.pixelSize: Theme.fontSm; font.weight: Font.Medium }
-            }
-
-            // Where they come from: each calendar and how fresh it is.
-            Kicker { visible: dayTile.roomy && Store.calendarSources.length > 0; Layout.topMargin: 6; color: dayTile.inkMuted; text: qsTr("CALENDARS") }
-            Repeater {
-                model: dayTile.roomy ? Store.calendarSources : []
-                delegate: RowLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: 12
-                    Rectangle {
-                        Layout.alignment: Qt.AlignTop
-                        Layout.topMargin: 5
-                        Layout.preferredWidth: 10
-                        Layout.preferredHeight: 10
-                        radius: 5
-                        color: modelData.color
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-                        Label { Layout.fillWidth: true; text: modelData.name; color: dayTile.ink; font.pixelSize: Theme.fontXs + 1; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                        Label {
-                            Layout.fillWidth: true
-                            text: !modelData.enabled ? qsTr("Paused")
-                                : modelData.error ? modelData.error
-                                : qsTr("%1 events · synced %2").arg(modelData.eventCount).arg(modelData.syncedLabel)
-                            color: modelData.enabled && modelData.error ? Theme.danger : dayTile.inkMuted
-                            font.pixelSize: Theme.fontXs
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    MasterDetail {
-        id: md
-        anchors.fill: parent
-        paneWidth: Theme.wide ? 420 : 360
-        hasDetail: Theme.paned
-
-        // The next weeks, day by day.
-        master: ColumnLayout {
-            anchors.fill: parent
-            spacing: 14
-            ScreenHeader {
-                Layout.fillWidth: true
-                title: qsTr("Calendar")
-                subtitle: Qt.formatDate(new Date(Store.today + "T12:00:00"), "MMMM yyyy")
-            }
-            // The days ahead.
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Theme.mini ? 6 : 8
-                opacity: rv.at(0)
-                transform: Translate { y: rv.rise(0) }
-                Repeater {
-                    model: Theme.dayColumns
-                    delegate: Rectangle {
-                        id: dayCell
-                        required property int index
-                        readonly property string iso: calendar.addDays(Store.today, index)
-                        readonly property date date: new Date(iso + "T12:00:00")
-                        readonly property bool chosen: iso === calendar.pickedDay
-                        // Not `count`: inside the dots' Repeater that name is the Repeater's own.
-                        readonly property int dotCount: calendar.eventsOn(iso).length
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        Layout.preferredHeight: Theme.mini ? 66 : 82
-                        radius: 18
-                        color: chosen ? "transparent" : (iso === Store.today ? Theme.accentSoft : Theme.surface)
-                        // The chosen day is active glass (Lens); its dots keep their colours.
-                        Lens { anchors.fill: parent; visible: dayCell.chosen; kind: "active"; radius: 18 }
-                        ColumnLayout {
-                            anchors.centerIn: parent
-                            spacing: 2
-                            Label { Layout.alignment: Qt.AlignHCenter; text: Qt.formatDate(date, "ddd").toUpperCase(); color: chosen ? Glass.ink : Theme.textMuted; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 1 }
-                            Label { Layout.alignment: Qt.AlignHCenter; text: Qt.formatDate(date, "d"); color: chosen ? Glass.ink : Theme.text; font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd; font.weight: Font.DemiBold }
-                            Row {
-                                Layout.alignment: Qt.AlignHCenter
-                                spacing: 3
-                                // A day where events clash: a red dot first.
-                                Rectangle { visible: calendar.clashesOn(dayCell.iso); width: 6; height: 6; radius: 3; color: Theme.danger }
-                                Repeater {
-                                    model: Math.min(dayCell.dotCount, calendar.clashesOn(dayCell.iso) ? 3 : 4)
-                                    delegate: Rectangle {
-                                        required property int index
-                                        width: 5; height: 5; radius: 2.5
-                                        color: (calendar.eventsOn(dayCell.iso)[index] || {}).color || Theme.accent
-                                    }
-                                }
-                            }
-                        }
-                        TapHandler { onTapped: calendar.pickedDay = iso }
-                    }
-                }
-            }
-            // Tall: the picked day over the agenda.
-            DayTile {
-                visible: Theme.tall
-                live: Theme.tall
-                roomy: false
-                Layout.fillWidth: true
-                Layout.preferredHeight: 230
-                opacity: rv.at(1)
-                transform: Translate { y: rv.rise(1) }
-            }
-            // The agenda from the picked day on.
-            ListView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                spacing: Theme.mini ? 6 : 10
-                boundsBehavior: Flickable.StopAtBounds
-                model: Store.events.filter(e => e.day >= calendar.pickedDay)
-                // "Saturday 10/17": the day's name and its month/day.
-                section.property: "dayHeading"
-                section.criteria: ViewSection.FullString
-                section.delegate: Label {
-                    width: ListView.view.width
-                    topPadding: Theme.mini ? 8 : 12
-                    bottomPadding: 6
-                    text: section.toUpperCase()
-                    color: Theme.textMuted
+                    id: nowWord
+                    // Not at the cost of the title.
+                    visible: calendar.isNow(block.event) && titleSize.advanceWidth(block.event.title) + implicitWidth + 64 <= block.width
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    y: grid.margin - 1 + blockTitle.baselineOffset - baselineOffset
+                    text: qsTr("Now")
+                    color: Glass.ink
                     font.pixelSize: Theme.fontXs
                     font.weight: Font.DemiBold
-                    font.letterSpacing: 1.2
                 }
-                delegate: Rectangle {
-                    id: agendaRow
-                    required property var modelData
-                    required property int index
-                    width: ListView.view.width
-                    height: Theme.mini ? 64 : 78
-                    radius: Theme.radiusSm
-                    color: modelData.now ? Theme.accentSoft : Theme.surface
-                    border.width: modelData.clash === "conflict" ? 2 : 0
-                    border.color: Theme.danger
-                    opacity: (modelData.past ? 0.6 : 1) * rv.at(index + 2)
-                    transform: Translate { y: rv.rise(agendaRow.index + 2) }
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.mini ? 14 : 18
-                        anchors.rightMargin: Theme.mini ? 14 : 18
-                        spacing: 14
-                        Rectangle { width: 6; height: Theme.mini ? 36 : 44; radius: 3; color: modelData.color }
-                        ColumnLayout {
-                            Layout.preferredWidth: Theme.mini ? 92 : 120
-                            spacing: 0
-                            Label { text: modelData.startLabel; color: Theme.text; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
-                            Label { visible: !modelData.all_day; text: modelData.timeLabel.split(" – ")[1] || ""; color: Theme.textMuted; font.pixelSize: Theme.fontXs }
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Label { Layout.fillWidth: true; text: modelData.title; color: Theme.text; font.pixelSize: Theme.fontMd - 2; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                            Label {
-                                Layout.fillWidth: true
-                                text: modelData.calendar + (modelData.location ? " · " + modelData.location : "")
-                                color: Theme.textMuted
-                                font.pixelSize: Theme.fontXs
-                                elide: Text.ElideRight
-                            }
-                        }
-                        Label {
-                            visible: !!modelData.clash
-                            text: modelData.clash === "conflict" ? qsTr("CONFLICT") : qsTr("BACK TO BACK")
-                            color: modelData.clash === "conflict" ? Theme.danger : Theme.warningInk
-                            font.pixelSize: Theme.fontXs
-                            font.weight: Font.Bold
-                            font.letterSpacing: 1
-                        }
-                        Label { visible: modelData.now; text: qsTr("NOW"); color: Theme.accent; font.pixelSize: Theme.fontXs; font.weight: Font.Bold; font.letterSpacing: 1 }
-                    }
-                }
-                // Beside the day tile (Wide, Compact) the code to scan is on the tile.
-                EmptyState {
-                    anchors.fill: parent
-                    visible: Store.events.length === 0
-                    readonly property bool none: Store.calendarSources.length === 0
-                    icon: "calendar"
-                    text: none ? qsTr("No calendars yet") : qsTr("Nothing coming up")
-                    hint: !none ? qsTr("Your calendars have nothing planned for the next weeks.")
-                        : Theme.paned ? qsTr("Scan the code beside this to subscribe to a Google, iCloud or Outlook calendar.")
-                        : qsTr("Subscribe to Google, iCloud or Outlook calendars from your phone. McFly reads them every 15 minutes.")
-                    url: none && !Theme.paned ? "https://mcfly.bot/calendars" : ""
-                    action: qsTr("Add a calendar")
-                    caption: qsTr("Scan to paste its iCal link on your phone. The link stays on the server.")
+                TapHandler { id: tap; onTapped: grid.picked(block.event.id) }
+            }
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: Theme.pageMargin
+        spacing: Theme.mini ? 8 : 16
+
+        ScreenHeader {
+            Layout.fillWidth: true
+            title: !calendar.hasCalendar ? qsTr("Calendar") : calendar.laterOpen ? qsTr("Later") : calendar.info.name || ""
+            subtitle: !calendar.hasCalendar ? ""
+                : calendar.laterOpen ? qsTr("After %1").arg(calendar.week[6].dateLabel)
+                : [calendar.info.dateLabel, calendar.info.countLabel].filter(s => !!s).join(", ")
+            backVisible: calendar.hasCalendar && calendar.beyond && !calendar.laterOpen
+            onBack: calendar.pick("later")
+            // Its room is kept on a day with no hours to show, so the days
+            // under it stay where they are.
+            Item {
+                visible: calendar.hasCalendar
+                implicitWidth: views.implicitWidth
+                implicitHeight: views.implicitHeight
+                SegmentedControl {
+                    id: views
+                    objectName: "calendarView"
+                    visible: !calendar.laterOpen && calendar.events.length > 0
+                    options: [qsTr("List"), qsTr("Hours")]
+                    currentIndex: calendar.hours ? 1 : 0
+                    onSelected: index => { calendar.target = ""; calendar.hours = index === 1 }
                 }
             }
         }
 
-        // Wide and Compact: the picked day beside the agenda.
-        detail: DayTile {
-            anchors.fill: parent
-            live: Theme.paned
+        RowLayout {
+            visible: calendar.hasCalendar
+            Layout.fillWidth: true
+            spacing: Theme.mini || Theme.tall ? 8 : 12
+            Repeater {
+                model: calendar.week
+                delegate: DayButton {
+                    required property var modelData
+                    objectName: "dayButton"
+                    word: modelData.short
+                    number: modelData.number
+                    chosen: !calendar.laterOpen && calendar.day === modelData.day
+                    dot: modelData.conflictCount > 0 ? Theme.danger : modelData.countLabel ? Theme.textMuted : "transparent"
+                    onClicked: calendar.pick(modelData.day)
+                }
+            }
+            DayButton {
+                objectName: "laterButton"
+                visible: calendar.laterDays.length > 0
+                word: qsTr("Later")
+                glyph: "right"
+                chosen: calendar.laterOpen || calendar.beyond
+                onClicked: calendar.pick("later")
+            }
         }
+
+        // A calendar that didn't sync: what is on may be missing here.
+        RowLayout {
+            visible: Store.calendarTrouble.length > 0 && calendar.hasCalendar
+            Layout.fillWidth: true
+            spacing: 10
+            Icon { Layout.alignment: Qt.AlignTop; Layout.topMargin: 2; name: "info"; size: Theme.small ? 18 : 24; color: Theme.warningInk }
+            Label {
+                objectName: "calendarTrouble"
+                Layout.fillWidth: true
+                text: Store.calendarTrouble
+                color: Theme.warningInk
+                font.pixelSize: Theme.fontSm
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        // A free day says so, and which day is next.
+        ColumnLayout {
+            visible: calendar.hasCalendar && !calendar.laterOpen && calendar.free
+            Layout.fillWidth: true
+            Layout.topMargin: Theme.mini ? 4 : 16
+            spacing: 0
+            Label {
+                objectName: "nothingPlanned"
+                Layout.fillWidth: true
+                Layout.bottomMargin: Theme.mini ? 12 : 32
+                text: qsTr("Nothing planned")
+                color: Theme.text
+                font.pixelSize: Theme.fontMd
+                font.weight: Font.DemiBold
+            }
+            SectionLabel { Layout.fillWidth: true; text: next.visible ? qsTr("Next") : qsTr("Your calendars are free for the next weeks.") }
+            DayRow {
+                id: next
+                visible: !!info.day
+                Layout.fillWidth: true
+                Layout.leftMargin: -list.bleed
+                Layout.rightMargin: -list.bleed
+                last: true
+                info: Store.eventDays.find(d => d.day > calendar.day && !!d.countLabel) || ({})
+            }
+        }
+
+        RowList {
+            id: list
+            objectName: "dayList"
+            visible: calendar.hasCalendar && (calendar.laterOpen || !calendar.free && !calendar.byHour)
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Repeater {
+                model: calendar.laterOpen ? calendar.laterDays : []
+                delegate: DayRow {
+                    required property var modelData
+                    required property int index
+                    objectName: "laterRow"
+                    width: list.width
+                    info: modelData
+                    last: index === calendar.laterDays.length - 1
+                }
+            }
+            Repeater {
+                id: rows
+                model: calendar.laterOpen ? [] : calendar.events
+                delegate: Entry {
+                    id: eventRow
+                    required property var modelData
+                    required property int index
+                    objectName: "eventRow"
+                    from: modelData.startLabel
+                    until: modelData.endLabel
+                    bar: modelData.color
+                    title: modelData.title
+                    detail: modelData.line
+                    last: index === calendar.events.length - 1
+                    opacity: (calendar.isPast(modelData) ? 0.5 : 1) * rv.at(index)
+                    transform: Translate { y: rv.rise(eventRow.index) }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2
+                        Label {
+                            anchors.right: parent.right
+                            visible: calendar.isNow(eventRow.modelData)
+                            text: qsTr("Now")
+                            color: Glass.ink
+                            font.pixelSize: Theme.fontSm
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            objectName: "clashLabel"
+                            anchors.right: parent.right
+                            width: Math.min(implicitWidth, eventRow.width * 0.4)
+                            horizontalAlignment: Text.AlignRight
+                            text: eventRow.modelData.clashLabel || ""
+                            visible: text.length > 0
+                            color: eventRow.modelData.clash === "conflict" ? Theme.danger : Theme.textMuted
+                            font.pixelSize: Theme.mini ? Theme.fontXs : Theme.fontSm
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+            }
+            SectionLabel {
+                objectName: "tasksLabel"
+                visible: !calendar.laterOpen && calendar.tasks.length > 0
+                x: list.bleed
+                topPadding: calendar.events.length > 0 ? Theme.spacing : 8
+                text: qsTr("Reminders and to-dos")
+            }
+            Repeater {
+                id: taskRows
+                model: calendar.laterOpen ? [] : calendar.tasks
+                delegate: Entry {
+                    required property var modelData
+                    required property int index
+                    objectName: "taskRow"
+                    from: modelData.when
+                    title: modelData.title
+                    detail: modelData.line
+                    last: index === calendar.tasks.length - 1
+                    // A reminder is over once its time has come; a to-do stays to do.
+                    opacity: modelData.kind === "reminder" && modelData.startMs <= calendar.nowMs ? 0.5 : 1
+                }
+            }
+        }
+
+        // The hours, under what lasts all day and how full the day is.
+        ColumnLayout {
+            visible: calendar.hasCalendar && calendar.byHour && !calendar.laterOpen
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: 0
+            spacing: Theme.mini ? 4 : 10
+            Flow {
+                visible: allDay.count > 0
+                Layout.fillWidth: true
+                spacing: 20
+                SectionLabel { text: qsTr("All day") }
+                Repeater {
+                    id: allDay
+                    model: calendar.events.filter(e => e.all_day)
+                    delegate: Row {
+                        required property var modelData
+                        spacing: 10
+                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 5; height: Theme.fontSm; radius: 2.5; color: parent.modelData.color }
+                        Label {
+                            width: Math.min(implicitWidth, gridView.width - 20)
+                            text: parent.modelData.title
+                            color: Theme.text
+                            font.pixelSize: Theme.fontSm
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+            }
+            SectionLabel {
+                objectName: "dayLoad"
+                visible: text.length > 0
+                Layout.fillWidth: true
+                text: calendar.info.loadLabel || ""
+            }
+            FocusFlickable {
+                id: gridView
+                objectName: "dayHours"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                fadeColor: Theme.background
+                contentHeight: grid.implicitHeight
+                DayGrid {
+                    id: grid
+                    width: gridView.width
+                    height: implicitHeight
+                    day: calendar.day
+                    events: calendar.events.filter(e => !e.all_day)
+                    onPicked: id => { calendar.target = id; calendar.hours = false }
+                }
+            }
+        }
+
+        EmptyState {
+            visible: !calendar.hasCalendar
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            icon: "calendar"
+            text: qsTr("No calendars yet")
+            hint: qsTr("Your events show up here.")
+            url: "https://mcfly.bot/calendars"
+            action: qsTr("Add a calendar")
+            caption: qsTr("Google, iCloud or Outlook, set up from your phone.")
+        }
+
+        // Keeps a free day at the top of the page.
+        Item { visible: calendar.hasCalendar && !calendar.laterOpen && calendar.free; Layout.fillHeight: true }
     }
 }

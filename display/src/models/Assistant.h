@@ -30,8 +30,8 @@ class Assistant : public QObject
     // Questions to offer, from what is on the display (lib/suggestions.ts):
     // the blocked project, the biggest mover, the next meeting, the Pulse's
     // lead, a fresh brief, then ones that fit any day. At most four, each at
-    // most 42 characters so two chips share a row. suggestionsChanged also
-    // fires when only a screen's own question (suggestionsFor) changed.
+    // most 80 characters. suggestionsChanged also fires when only a screen's
+    // own question (suggestionsFor) changed.
     Q_PROPERTY(QStringList suggestions READ suggestions NOTIFY suggestionsChanged)
     // The reply being written (or the last one): the quick answer card shows it.
     Q_PROPERTY(QString replyText READ replyText NOTIFY replyChanged)
@@ -39,7 +39,6 @@ class Assistant : public QObject
     // Which model answers: "" follows the platform setting (Store.assistantProvider),
     // "claude" or "grok" pins it for this display. Remembered across restarts.
     Q_PROPERTY(QString provider READ provider WRITE setProvider NOTIFY providerChanged)
-    Q_PROPERTY(QString effectiveProvider READ effectiveProvider NOTIFY providerChanged)
 
 public:
     Assistant(SupabaseClient *client, FeedStore *store, VoiceClient *voice, QObject *parent = nullptr);
@@ -50,14 +49,14 @@ public:
     // The suggestions for one screen (a Main.qml screen name: home, briefs,
     // markets, metrics, news, projects, boards, calendar): its own question
     // first (the biggest mover on markets, the blocked project on projects,
-    // ...), then the rest of `suggestions`. A binding should read
-    // AI.suggestions too, to follow a sync. Any other name gives `suggestions`.
+    // ...), then the rest of `suggestions`, without the ones already asked in
+    // this conversation. A binding should read AI.suggestions and the messages'
+    // count too, to follow both. Any other name gives `suggestions`.
     Q_INVOKABLE QStringList suggestionsFor(const QString &screen) const;
     QString replyText() const { return m_replyText; }
     QString replyMode() const { return m_replyMode; }
     QString provider() const { return m_provider; }
     void setProvider(const QString &provider);
-    QString effectiveProvider() const;
 
     // A chat message typed in the assistant panel.
     Q_INVOKABLE void ask(const QString &text);

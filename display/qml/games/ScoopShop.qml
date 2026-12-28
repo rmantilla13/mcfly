@@ -62,8 +62,8 @@ Item {
     readonly property var names: ({
         cone: qsTr("Cone"), cup: qsTr("Cup"), vanilla: qsTr("Vanilla"), chocolate: qsTr("Chocolate"),
         strawberry: qsTr("Strawberry"), mint: qsTr("Mint"), mango: qsTr("Mango"), blueberry: qsTr("Blueberry"),
-        cookies: qsTr("Cookies & cream"), sprinkles: qsTr("Sprinkles"), cherry: qsTr("Cherry"), wafer: qsTr("Wafer"),
-        syrup: qsTr("Choc syrup"), crunch: qsTr("Crunch coat"), rings: qsTr("Fruit rings"), cream: qsTr("Whipped cream"),
+        cookies: qsTr("Cookies"), sprinkles: qsTr("Sprinkles"), cherry: qsTr("Cherry"), wafer: qsTr("Wafer"),
+        syrup: qsTr("Syrup"), crunch: qsTr("Crunch"), rings: qsTr("Fruit rings"), cream: qsTr("Cream"),
         undo: qsTr("Undo")
     })
 
@@ -391,7 +391,8 @@ Item {
         // counter its height.
         const g = gap, pg = padGap, t = Theme.touchTarget, cols = 7
         if (w > h * 1.4) {
-            const sw = Math.round(Math.min(520, Math.max(3 * t + 2 * pg, w * 0.3)))
+            // The side column leaves seven full-size buttons their room.
+            const sw = Math.floor(Math.min(520, Math.max(3 * t + 2 * pg, w * 0.27), w - g - cols * t - (cols - 1) * pg))
             const lw = w - sw - g
             const bh = Math.max(t, Math.min(112, Math.floor((h - g) * 0.17)))
             const ph = 2 * bh + pg
@@ -522,6 +523,7 @@ Item {
                 icon: "pause"
                 fill: Theme.surface
                 enabled: game.playing
+                opacity: enabled ? 1 : 0
                 onClicked: game.pause()
             }
         }
@@ -717,7 +719,7 @@ Item {
                             : seat.gone === "wrong" ? qsTr("Wrong order") : qsTr("Too slow")
                         color: seat.gone === "right" ? game.paper.good : game.paper.bad
                         font.pixelSize: seat.gone === "right" ? Theme.fontXl : Theme.fontMd
-                        font.weight: Font.Bold
+                        font.weight: Font.DemiBold
                         opacity: 1 - seat.leave * seat.leave
                     }
                     // The clip on the rail.
@@ -770,7 +772,7 @@ Item {
                             width: Math.min(implicitWidth, seat.width - 32)
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
-                            text: qsTr("Opens at level %1").arg(seat.index < 3 ? 3 : 5)
+                            text: qsTr("Opens at level\u00a0%1").arg(seat.index < 3 ? 3 : 5)
                             color: game.paper.ink
                             font.pixelSize: Theme.fontXs
                         }
@@ -889,7 +891,7 @@ Item {
                 anchors.centerIn: parent
                 width: Math.min(implicitWidth, parent.width - 16)
                 horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
+                wrapMode: Text.WordWrap
                 text: game.hint ? game.hint
                     : game.news ? game.news
                     : game.alarm ? qsTr("Hurry!")
@@ -927,7 +929,7 @@ Item {
                     text: qsTr("Today's scoops")
                     color: "#F6D57A"
                     font.pixelSize: Theme.fontSm
-                    font.weight: Font.Bold
+                    font.weight: Font.DemiBold
                     bottomPadding: 4
                 }
                 Repeater {
@@ -1053,9 +1055,9 @@ Item {
         // The freezer case round the tubs.
         Rectangle {
             readonly property rect r: pad.span(Scoops.FLAVOURS)
-            x: r.x - pad.g / 2
+            x: r.x
             y: r.y - pad.g / 2
-            width: r.width + pad.g
+            width: r.width
             height: r.height + pad.g
             radius: Theme.radiusSm + pad.g / 2
             color: game.look.caseBody
@@ -1068,9 +1070,9 @@ Item {
             delegate: Rectangle {
                 required property var modelData
                 readonly property rect r: pad.span(modelData)
-                x: r.x - pad.g / 2
+                x: r.x
                 y: r.y + r.height - height / 2
-                width: r.width + pad.g
+                width: r.width
                 height: Math.max(6, pad.g)
                 radius: height / 2
                 color: game.look.shelf
@@ -1146,9 +1148,8 @@ Item {
         readonly property bool isFlavour: Scoops.FLAVOURS.indexOf(key) >= 0
         readonly property bool isTopping: Scoops.TOPPINGS.indexOf(key) >= 0
         readonly property bool chosen: isBase ? game.build.base === key : isTopping && game.build.toppings.indexOf(key) >= 0
-        // Not yet: still tappable, to say why.
-        readonly property bool ready: isFlavour ? !!game.build.base : isTopping ? game.build.scoops.length > 0 : true
-        readonly property bool labelled: height >= 84
+        // Named where the longest name fits; the picture says it elsewhere.
+        readonly property bool labelled: height >= 84 && width >= 100
         objectName: "tap:" + key
         scale: tap.pressed ? 0.95 : 1
         Behavior on scale { NumberAnimation { duration: Theme.quick } }
@@ -1162,7 +1163,6 @@ Item {
         }
         Item {
             id: picture
-            opacity: button.ready ? 1 : 0.4
             x: 6
             y: 4
             width: parent.width - 12
@@ -1185,16 +1185,12 @@ Item {
             visible: button.labelled
             anchors.horizontalCenter: parent.horizontalCenter
             y: parent.height - height - 6
-            width: parent.width - 8
+            width: parent.width - 4
             horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
             text: game.names[button.key] || ""
             color: button.chosen ? Glass.ink : Theme.text
             font.pixelSize: Theme.fontXs
             font.weight: Font.Medium
-            // A long name shrinks to fit rather than lose its end.
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: 10
         }
         TapHandler {
             id: tap
@@ -1466,7 +1462,7 @@ Item {
             x: chooser.side ? chooser.inset : (parent.width - width) / 2
             y: chooser.side ? chooser.below + (parent.height - chooser.below - height) / 2
                             : chooser.below + Math.max(0, (parent.height - chooser.below - height - cards.height - Theme.spacing * 2) / 2)
-            width: chooser.side ? parent.width - cards.width - Theme.spacing - 2 * chooser.inset : Math.min(parent.width - 2 * chooser.inset, 640)
+            width: chooser.side ? parent.width - cards.width - Theme.spacing - 2 * chooser.inset : Math.min(parent.width - 2 * chooser.inset, Theme.readWidth)
             spacing: 6
             Label {
                 width: parent.width

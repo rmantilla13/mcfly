@@ -135,7 +135,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           mkdir -p shots
-          for screen in setup home briefs markets news projects boards calendar saver ask; do
+          for screen in setup home briefs markets news projects boards calendar games messages away more settings question saver ask; do
             ./build/display/mcfly-display --demo --windowed --no-keyboard --screen "$screen" --screenshot "shots/$screen.png"
           done
       - uses: actions/upload-artifact@v4

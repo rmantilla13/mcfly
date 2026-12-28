@@ -1,13 +1,12 @@
 import QtQuick
 import McFly
 
-// The clock for a slow loop drawn in QML (a breath, a picture's Ken Burns):
+// The clock for a slow loop drawn in QML (a status's breath, a saver's drift):
 // `time`, in seconds, moves on the wall-clock slots of 1/fps s that
 // GradientTile, Backdrop, AuroraGlow and SpectrumGlow keep, so everything
 // ambient changes on the same frames and the render loop sleeps in between.
 // An Animator steps on every frame the panel draws, 60 a second for a drift
-// of a pixel a second, and kept News and Projects drawing all the time with
-// nobody touching them.
+// of a pixel a second, on a page nobody is touching.
 //
 //   MotionClock { id: clock; playing: card.breathes }
 //   opacity: 0.2 * (1 - Math.cos(Math.PI * clock.time / 2.2))
