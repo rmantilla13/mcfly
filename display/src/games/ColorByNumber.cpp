@@ -595,7 +595,11 @@ void ColorByNumberBoard::paint(QPainter *painter)
     const QColor grid = m_dark ? QColor(QStringLiteral("#3D3D45")) : QColor(QStringLiteral("#DED8D0"));
     const QColor number = m_dark ? QColor(QStringLiteral("#A9A9B2")) : QColor(QStringLiteral("#857E77"));
     const bool showNumbers = !m_preview && cell >= 14;
-    const int gap = !m_preview && !m_sheet.done() && cell >= 10 ? 1 : 0;
+    // Every edge on a whole pixel of the panel: on half of one (at 1.5), two
+    // squares each let what is behind them through, as a line in the picture.
+    const QTransform panel = painter->deviceTransform();
+    const auto snap = [](qreal at, qreal scale) { return qRound(at * scale) / scale; };
+    const qreal gap = !m_preview && !m_sheet.done() && cell >= 10 ? snap(1, panel.m11()) : 0;
 
     QFont font = painter->font();
     font.setPixelSize(qMax(8, int(cell * 0.46)));
@@ -608,13 +612,13 @@ void ColorByNumberBoard::paint(QPainter *painter)
     const int c1 = qMin(p.width - 1, int(std::floor((width() - m_offset.x()) / cell)));
     const int r1 = qMin(p.height - 1, int(std::floor((height() - m_offset.y()) / cell)));
     for (int row = r0; row <= r1; ++row) {
-        const int y0 = qRound(m_offset.y() + row * cell), y1 = qRound(m_offset.y() + (row + 1) * cell);
+        const qreal y0 = snap(m_offset.y() + row * cell, panel.m22()), y1 = snap(m_offset.y() + (row + 1) * cell, panel.m22());
         for (int column = c0; column <= c1; ++column) {
             const int n = p.cells.at(row * p.width + column);
             if (n == 0)
                 continue;
-            const int x0 = qRound(m_offset.x() + column * cell), x1 = qRound(m_offset.x() + (column + 1) * cell);
-            const QRect r(x0, y0, x1 - x0, y1 - y0);
+            const qreal x0 = snap(m_offset.x() + column * cell, panel.m11()), x1 = snap(m_offset.x() + (column + 1) * cell, panel.m11());
+            const QRectF r(x0, y0, x1 - x0, y1 - y0);
             const QColor colour = p.colors.at(n - 1);
             if (m_sheet.isPainted(column, row)) {
                 painter->fillRect(r, colour);

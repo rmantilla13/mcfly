@@ -85,6 +85,9 @@ DisplayController::DisplayController(QObject *parent) : QObject(parent)
     m_collageLayout = QSettings().value("display/collageLayout", "auto").toString();
     m_animatedTiles = QSettings().value("display/animatedTiles", true).toBool();
     m_darkMode = QSettings().value("display/darkMode", false).toBool();
+    // MCFLY_DARK_MODE=on|off overrides the saved choice (screenshots).
+    if (const QString forced = qEnvironmentVariable("MCFLY_DARK_MODE"); !forced.isEmpty())
+        m_darkMode = forced == "on";
     m_offAfterSec = qBound(0, QSettings().value("display/offAfterSeconds", 0).toInt(), kSecondsPerDay);
     m_offAtNight = QSettings().value("display/offAtNight", false).toBool();
     m_bedtime = wrapMinute(QSettings().value("display/bedtime", kDefaultBedtime).toInt());

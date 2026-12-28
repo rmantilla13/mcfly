@@ -30,6 +30,7 @@ SaverBase {
         // As wide as the room: "12:59" is the widest it gets.
         readonly property real px: Math.min(parent.height * 0.7, parent.width * 0.36)
         font.pixelSize: px
+        renderTypeQuality: Text.VeryHighRenderTypeQuality
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 48
         font.weight: Font.DemiBold

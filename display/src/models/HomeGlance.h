@@ -32,6 +32,7 @@ public:
         QVariantList upcoming;  // the next few events, by start
         QVariantList projects;  // blocked first
         QVariantList quotes;
+        QVariantList needs;     // questions, then trouble (Store.needs)
         QVariantMap latestBrief;
         QVariantMap news;       // the report on show, with its hero story
         QString displayName;    // "Good morning, Ricky" (not for the default "McFly")

@@ -166,7 +166,7 @@ Item {
         ? (vsComputer ? (winner === "X" ? qsTr("You win!") : qsTr("McFly wins!"))
                       : qsTr("%1 wins!").arg(winner === "X" ? xName : oName))
         : draw ? qsTr("It's a draw")
-        : computerTurn ? qsTr("McFly is thinking…")
+        : computerTurn ? qsTr("McFly's turn")
         : vsComputer ? qsTr("Your turn")
         : qsTr("%1's turn").arg(turn === "X" ? xName : oName)
     readonly property color statusColor: winner === "X" ? xColor : winner === "O" ? oColor : Theme.text
@@ -199,7 +199,7 @@ Item {
                 delegate: Rectangle {
                     required property var modelData
                     implicitWidth: Math.max(88, chip.implicitWidth + 32)
-                    implicitHeight: 64
+                    implicitHeight: Math.max(64, chip.implicitHeight + 8)
                     radius: Theme.radiusSm
                     color: Theme.surface
                     Column {
@@ -233,12 +233,13 @@ Item {
         x: game.width - game.sideWidth
         y: 0
         width: game.sideWidth
-        spacing: Math.max(4, Math.min(game.gap, (game.height - 64 * 2 - 60 * 2) / 3))
+        spacing: Math.max(4, Math.min(game.gap, (game.height - 64 * 4) / 3))
 
         Item {
             width: parent.width
-            height: 64
+            height: Math.max(64, words.implicitHeight)
             Label {
+                id: words
                 anchors.left: parent.left
                 anchors.right: restart.left
                 anchors.rightMargin: 12
@@ -247,7 +248,7 @@ Item {
                 color: game.statusColor
                 font.pixelSize: Theme.fontMd
                 font.weight: Font.DemiBold
-                elide: Text.ElideRight
+                wrapMode: Text.WordWrap
             }
             IconButton {
                 id: restart

@@ -14,7 +14,6 @@ AbstractButton {
 
     implicitHeight: Theme.touchTarget
     implicitWidth: Math.max(Theme.touchTarget * 2, content.implicitWidth + 56)
-    opacity: enabled ? 1 : 0.4
     scale: pressed ? 0.96 : 1
     Behavior on scale { NumberAnimation { duration: Theme.quick } }
 

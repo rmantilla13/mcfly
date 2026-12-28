@@ -158,7 +158,7 @@ QVariantMap positionOf(const QVariantMap &data, double price, double change, con
     if (!std::isnan(shares))
         out.insert("sharesLabel", shares == 1 ? QObject::tr("1 share") : QObject::tr("%1 shares").arg(shareCount(shares)));
     if (!std::isnan(avgCost))
-        out.insert("avgCostLabel", QObject::tr("avg %1").arg(money(avgCost, currency)));
+        out.insert("avgCostLabel", money(avgCost, currency));
     if (!std::isnan(day)) {
         out.insert("dayChange", day);
         out.insert("dayChangeLabel", signedMoney(day, currency));
@@ -203,21 +203,24 @@ QVariantList signalsOf(const QVariantMap &data)
     return out;
 }
 
-// data.stats' day and 52-week ranges, with where the price sits in each
-// (0 at the low, 1 at the high): [{ label, lowLabel, highLabel, pos }].
-QVariantList rangesOf(const QVariantMap &data, double price, const QString &currency)
+// The day's range (data.stats, else from the day's bars) and the 52 weeks',
+// with where the price sits in each (0 at the low, 1 at the high):
+// [{ label, lowLabel, highLabel, pos }].
+QVariantList rangesOf(const QVariantMap &data, const QVariantMap &intraday, double price, const QString &currency)
 {
     const QVariantMap s = data.value(QStringLiteral("stats")).toMap();
     QVariantList out;
-    const auto add = [&](const QString &label, const char *lowKey, const char *highKey) {
-        const double low = firstNumber(s, {lowKey}), high = firstNumber(s, {highKey});
+    const auto add = [&](const QString &label, const QVariantMap &from, const char *lowKey, const char *highKey) {
+        const double low = firstNumber(from, {lowKey}), high = firstNumber(from, {highKey});
         if (std::isnan(low) || std::isnan(high) || high < low)
             return;
         const double pos = high > low ? std::clamp((price - low) / (high - low), 0.0, 1.0) : 0.5;
         out << QVariantMap{{"label", label}, {"lowLabel", money(low, currency)}, {"highLabel", money(high, currency)}, {"pos", pos}};
     };
-    add(QObject::tr("Today"), "low", "high");
-    add(QObject::tr("52 weeks"), "low_52w", "high_52w");
+    add(QObject::tr("Today"), s, "low", "high");
+    if (out.isEmpty())
+        add(intraday.value("dayLabel").toString(), intraday, "low", "high");
+    add(QObject::tr("52 weeks"), s, "low_52w", "high_52w");
     return out;
 }
 
@@ -225,10 +228,10 @@ QVariantList rangesOf(const QVariantMap &data, double price, const QString &curr
 // line fills in through the day: points as { x, y } (x 0..1 from the open
 // to the close, y 0..1 bottom to top over the day's range and the previous
 // close), baseY where the previous close sits (-1 without one), up (the
-// newest price against it), prices (for a tile's plain sparkline), lowLabel /
-// highLabel, and openSecs / closeSecs for the caller's time labels. Empty
+// newest price against it), prices (for a row's plain sparkline), the day's
+// low and high, and openSecs / closeSecs for the caller's time labels. Empty
 // with fewer than two points.
-QVariantMap intradayOf(const QVariantMap &data, double prevClose, const QString &currency)
+QVariantMap intradayOf(const QVariantMap &data, double prevClose)
 {
     const QVariantMap d = data.value(QStringLiteral("intraday")).toMap();
     const double open = dataNumber(d.value(QStringLiteral("open"))), close = dataNumber(d.value(QStringLiteral("close")));
@@ -268,8 +271,8 @@ QVariantMap intradayOf(const QVariantMap &data, double prevClose, const QString 
         {"prices", prices},
         {"baseY", hasBase ? (prevClose - lo) / span : -1.0},
         {"up", last >= (hasBase ? prevClose : pts.front().second)},
-        {"lowLabel", money(dayLow, currency)},
-        {"highLabel", money(dayHigh, currency)},
+        {"low", dayLow},
+        {"high", dayHigh},
         {"openSecs", open},
         {"closeSecs", close},
     };
@@ -290,7 +293,7 @@ QVariantList statsOf(const QVariantMap &data, const QString &currency)
         return std::isnan(d) ? QString() : money(d, currency);
     };
     add(QObject::tr("Open"), price("open"));
-    add(QObject::tr("Prev close"), price("prev_close"));
+    add(QObject::tr("Previous close"), price("prev_close"));
     const double volume = firstNumber(s, {"volume"});
     if (!std::isnan(volume)) {
         QString label = compactNumber(volume);
@@ -340,8 +343,10 @@ QString kindLabel(const QString &kind)
 
 constexpr qint64 kMinuteMs = 60 * 1000;
 constexpr qint64 kHourMs = 60 * kMinuteMs;
-constexpr qint64 kFreshMs = 15 * kMinuteMs;       // a quote or metric this new is live
 constexpr int kMaxHighlights = 5;
+constexpr int kAskPutOffSecs = 30 * 60;
+constexpr int kMaxCurrentProjects = 12;            // the Projects page opens on these, not on eighty
+constexpr int kCurrentProjectDays = 7;
 constexpr int kMinHistory = 8;                     // fewer earlier points and a z says more about the sample
 constexpr double kAnomalyZ = 3;
 constexpr double kShortHistoryPct = 10;            // a metric's jump that counts when z can't be had
@@ -439,6 +444,68 @@ QString clip(const QString &text, int max)
     return t.size() <= max ? t : t.left(max - 1).trimmed() + QStringLiteral("…");
 }
 
+// A brief in a few plain words, for a card or a row: its first paragraph (a
+// heading alone isn't one) without Markdown's marks, its points as sentences.
+QString plainSummary(const QString &body)
+{
+    static const QRegularExpression blankLine(QStringLiteral("\\n\\s*\\n"));
+    static const QRegularExpression heading(QStringLiteral("^(?:#{1,6}\\s.*|\\*\\*[^*]+\\*\\*:?)$"));
+    static const QRegularExpression lead(QStringLiteral("^(?:#{1,6}|>|[-•*+]|\\d+[.)])\\s+"));
+    static const QRegularExpression link(QStringLiteral("!?\\[([^\\]]*)\\]\\([^)]*\\)"));
+    static const QRegularExpression marks(QStringLiteral("\\*\\*|__|`|(?<!\\w)[*_](?=\\S)|(?<=\\S)[*_](?!\\w)"));
+    static const QRegularExpression ended(QStringLiteral("[.!?:;,…]$"));
+    QString out;
+    bool said = false, afterHeading = false;
+    for (const QString &block : body.split(blankLine, Qt::SkipEmptyParts)) {
+        for (const QString &raw : block.split(QLatin1Char('\n'))) {
+            QString line = raw.trimmed();
+            const bool isHeading = heading.match(line).hasMatch();
+            const bool starts = lead.match(line).hasMatch();
+            line = line.remove(lead).replace(link, QStringLiteral("\\1")).remove(marks).simplified();
+            if (line.isEmpty())
+                continue;
+            if ((afterHeading || starts) && !out.isEmpty() && !ended.match(out).hasMatch())
+                out += QLatin1Char(afterHeading ? ':' : '.');
+            out += out.isEmpty() ? line : QLatin1Char(' ') + line;
+            said = said || !isHeading;
+            afterHeading = isHeading;
+        }
+        if (said)
+            break;
+    }
+    return out;
+}
+
+QString storyCount(qsizetype n) { return n == 1 ? QObject::tr("1 story") : QObject::tr("%1 stories").arg(n); }
+
+// The parts that say something, with `separator` between them.
+QString joined(QStringList parts, const QString &separator)
+{
+    parts.removeAll(QString());
+    return parts.join(separator);
+}
+
+// An event's location as a person says it: a meeting link is its service, any
+// other link its site, and words beside a link ("Room 4, https://…") are the place.
+QString placeLabel(const QString &location)
+{
+    static const QRegularExpression link(QStringLiteral("https?://(?:www\\.)?([^/?#\\s]+)\\S*"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression edges(QStringLiteral("^[\\s,;:|()-]+|[\\s,;:|()-]+$"));
+    const QRegularExpressionMatch found = link.match(location);
+    if (!found.hasMatch())
+        return location.simplified();
+    const QString words = QString(location).remove(link).remove(edges).simplified();
+    if (!words.isEmpty())
+        return words;
+    const QString host = found.captured(1).toLower();
+    static const std::pair<const char *, const char *> services[] = {
+        {"zoom.", "Zoom"}, {"meet.google.", "Google Meet"}, {"teams.", "Teams"}, {"webex.", "Webex"}};
+    for (const auto &[part, name] : services)
+        if (host.contains(QLatin1String(part)))
+            return QString::fromLatin1(name);
+    return host;
+}
+
 QString agoLabel(qint64 ms, qint64 nowMs)
 {
     const qint64 m = qRound64(double(nowMs - ms) / kMinuteMs);
@@ -481,11 +548,11 @@ void addRange(QVariantMap &row, const QVariantList &history, const std::function
     row.insert("rangePos", high > low ? (last - low) / (high - low) : 0.5);
 }
 
-// Pushed in the last 15 minutes (a clock a little ahead is forgiven).
-bool isFresh(const QDateTime &asOf, const QDateTime &now)
+// addRange's, as one of a page's `ranges`; one that never moved has none.
+void addHistoryRange(QVariantList &ranges, const QVariantMap &row, const QString &label)
 {
-    const qint64 age = asOf.msecsTo(now);
-    return asOf.isValid() && age <= kFreshMs && age >= -5 * kMinuteMs;
+    if (row.value("high").toDouble() > row.value("low").toDouble())
+        ranges << QVariantMap{{"label", label}, {"lowLabel", row.value("lowLabel")}, {"highLabel", row.value("highLabel")}, {"pos", row.value("rangePos")}};
 }
 
 } // namespace
@@ -641,12 +708,11 @@ bool FeedStore::rollDay()
 {
     if (!updateToday())
         return false;
+    rebuild(); // at once: offline, no sync comes to do it
     if (m_mode == "demo")
         loadDemo();
     else if (m_mode == "live")
         loadLive();
-    else
-        rebuild();
     return true;
 }
 
@@ -654,7 +720,9 @@ bool FeedStore::rollDay()
 
 void FeedStore::loadDemo()
 {
-    QFile file(QStringLiteral(":/McFly/resources/demo/feed.json"));
+    // MCFLY_DEMO_FEED: another feed in the same shape (scripts/busy_feed.py makes
+    // one as full as a real account), for pictures and checks.
+    QFile file(qEnvironmentVariable("MCFLY_DEMO_FEED", QStringLiteral(":/McFly/resources/demo/feed.json")));
     if (!file.open(QIODevice::ReadOnly)) {
         qWarning() << "demo data missing";
         return;
@@ -1271,6 +1339,25 @@ QString FeedStore::dayLabel(const QDate &day) const
     return QLocale().toString(day, QStringLiteral("dddd, MMMM d"));
 }
 
+QString FeedStore::inSentence(const QString &day) const
+{
+    return day == tr("Today") ? tr("today") : day == tr("Yesterday") ? tr("yesterday") : day;
+}
+
+QString FeedStore::whenInSentence(const QDateTime &when) const
+{
+    return when.date() == m_today ? timeLabel(when) : inSentence(dayLabel(when.date()));
+}
+
+QString FeedStore::movedLabel(const QDateTime &when) const
+{
+    if (!when.isValid())
+        return {};
+    if (when.date() == m_today)
+        return timeLabel(when);
+    return when.date() > m_today.addDays(-7) ? dayLabel(when.date()) : QLocale().toString(when.date(), QStringLiteral("MMM d"));
+}
+
 QString FeedStore::dayHeading(const QDate &day) const
 {
     const QString name = day == m_today ? tr("Today")
@@ -1282,11 +1369,6 @@ QString FeedStore::dayHeading(const QDate &day) const
 QString FeedStore::timeLabel(const QDateTime &when) const
 {
     return QLocale().toString(when.time(), QStringLiteral("h:mm ap"));
-}
-
-QString FeedStore::tomorrowLabel() const
-{
-    return QLocale().toString(m_today.addDays(1), QStringLiteral("dddd"));
 }
 
 void FeedStore::showSource(const QString &agentId)
@@ -1362,16 +1444,14 @@ void FeedStore::rebuild()
         b.insert("kindLabel", kindLabel(b.value("kind").toString()));
         b.insert("agentName", agentName(b.value("agent_id").toString()));
         b.insert("agentColor", agentColor(b.value("agent_id").toString()));
-        // The first paragraph, for cards.
         const QString body = b.value("body").toString().trimmed();
-        const int cut = body.indexOf(QStringLiteral("\n\n"));
-        b.insert("summary", (cut > 0 ? body.left(cut) : body).simplified());
-        // The body for a reader: its "- " points apart from its paragraphs
-        // (an indented line under a point carries on that point). `blocks`
+        b.insert("summary", plainSummary(body));
+        // The body for a reader: its "- " points apart from the rest (an
+        // indented line under a point carries on that point). `blocks`
         // keeps them in the body's order, as BriefText.swift does: a
         // paragraph's own line breaks stay (a "## " heading over its text, a
         // numbered list), and a run of points is one block.
-        QStringList paragraphs, bullets, text, lines, items;
+        QStringList bullets, lines, items;
         QVariantList blocks;
         auto endParagraph = [&]() {
             if (!lines.isEmpty())
@@ -1393,9 +1473,6 @@ void FeedStore::rebuild()
                     continue;
                 const auto point = bullet.match(line);
                 if (point.hasMatch()) {
-                    if (!text.isEmpty())
-                        paragraphs << text.join(QLatin1Char(' '));
-                    text.clear();
                     endParagraph();
                     bullets << line.mid(point.capturedLength());
                     items << bullets.last();
@@ -1404,22 +1481,17 @@ void FeedStore::rebuild()
                     bullets.last() += QLatin1Char(' ') + line;
                     items.last() = bullets.last();
                 } else {
-                    text << line;
                     endPoints();
                     lines << line;
                     inBullet = false;
                 }
             }
-            if (!text.isEmpty())
-                paragraphs << text.join(QLatin1Char(' '));
-            text.clear();
             endParagraph();
             endPoints();
         }
         // A fenced code block can hold "- " lines and blank ones: kept whole.
         if (body.contains(QLatin1String("```")) || body.contains(QLatin1String("~~~")))
             blocks = {QVariantMap{{"kind", QStringLiteral("paragraph")}, {"text", body}}};
-        b.insert("paragraphs", paragraphs);
         b.insert("bullets", bullets);
         b.insert("blocks", blocks);
         m_briefs << b;
@@ -1501,12 +1573,9 @@ void FeedStore::rebuild()
         q.insert("asOfLabel", asOf.isValid() ? (asOf.date() == m_today ? timeLabel(asOf) : dayLabel(asOf.date())) : QString());
         q.insert("agentName", agentName(q.value("agent_id").toString()));
         q.insert("agentColor", agentColor(q.value("agent_id").toString()));
-        // Its range, how hot today is (±3% is the scale's end), whether it's
-        // live, when its price last moved here, and its usual daily swing,
+        // Its range, when its price last moved here, and its usual daily swing,
         // from daily closes: each local day's newest row (rows are newest first).
         addRange(q, history, [&currency](double v) { return money(v, currency); });
-        q.insert("heat", qBound(-1.0, pct / 3, 1.0));
-        q.insert("fresh", isFresh(asOf, nowDt));
         markChange(q, QStringLiteral("q:") + q.value("symbol").toString(), price);
         QList<double> closes;
         QDate closeDay;
@@ -1537,12 +1606,17 @@ void FeedStore::rebuild()
         q.insert("held", !position.isEmpty());
         q.insert("position", position);
         q.insert("signals", signalList);
-        q.insert("signalTone", signalList.isEmpty() ? QString() : signalList.first().toMap().value("tone").toString());
+        // The first to keep an eye on, for its row.
+        for (const QVariant &sv : signalList) {
+            if (sv.toMap().value("tone").toString() == QLatin1String("watch")) {
+                q.insert("watchText", sv.toMap().value("text"));
+                break;
+            }
+        }
         q.insert("stats", statsOf(data, currency));
-        q.insert("ranges", rangesOf(data, price, currency));
         // Today's chart, labelled in local time; a tile's line is today's
         // prices when there are bars, else the push history.
-        QVariantMap intraday = intradayOf(data, price - change, currency);
+        QVariantMap intraday = intradayOf(data, price - change);
         if (!intraday.isEmpty()) {
             const QDateTime opens = QDateTime::fromSecsSinceEpoch(qint64(intraday.value("openSecs").toDouble())).toLocalTime();
             const QDateTime closes = QDateTime::fromSecsSinceEpoch(qint64(intraday.value("closeSecs").toDouble())).toLocalTime();
@@ -1551,6 +1625,10 @@ void FeedStore::rebuild()
             intraday.insert("dayLabel", opens.date() == m_today ? tr("Today") : dayLabel(opens.date()));
         }
         q.insert("intraday", intraday);
+        // The day's, the year's, and the prices kept here.
+        QVariantList ranges = rangesOf(data, intraday, price, currency);
+        addHistoryRange(ranges, q, tr("Last %1 prices").arg(history.size()));
+        q.insert("ranges", ranges);
         q.insert("tilePoints", intraday.isEmpty() ? history : intraday.value("prices").toList());
         if (!position.isEmpty()) {
             ++heldCount;
@@ -1604,8 +1682,9 @@ void FeedStore::rebuild()
     // How the market moved, and its big movers: 2% or more, or 2.5× the
     // usual daily swing (and 1% at least), on a quote from the last 36 h.
     int ups = 0, downs = 0, flats = 0;
+    QDateTime newestPrice;
     m_movers.clear();
-    for (QVariant &v : m_quotes) {
+    for (QVariant &v : m_quotes) { // the big movers gain a `moveLabel`
         QVariantMap q = v.toMap();
         const double pct = q.value("change_pct").toDouble();
         if (q.value("flat").toBool())
@@ -1615,20 +1694,23 @@ void FeedStore::rebuild()
         else
             ++downs;
         const QDateTime asOf = parseTimestamp(q.value("as_of").toString());
+        if (asOf.isValid() && (!newestPrice.isValid() || asOf > newestPrice))
+            newestPrice = asOf;
         const double swing = q.value("swingPct").toDouble();
         const double ratio = swing > 0 ? qAbs(pct) / swing : -1;
         const bool big = qAbs(pct) >= kBigMovePct;
         const bool unusual = ratio >= kSwingRatio && qAbs(pct) >= kSwingFloorPct;
         const bool moved = std::isfinite(pct) && pct != 0 && (!asOf.isValid() || asOf.msecsTo(nowDt) <= kQuoteFreshMs) && (big || unusual);
-        q.insert("bigMove", moved);
-        v = q;
         if (!moved)
             continue;
         const QString symbol = q.value("symbol").toString();
         const QString dir = pct > 0 ? tr("up") : tr("down");
         QStringList detail{q.value("priceLabel").toString()};
-        if (ratio >= 1.5)
+        if (ratio >= 1.5) {
             detail << tr("%1× its usual daily move").arg(QLocale().toString(ratio, 'f', 1));
+            q.insert("moveLabel", detail.last());
+            v = q;
+        }
         m_movers << QVariantMap{{"id", QStringLiteral("mover:") + symbol}, {"kind", "mover"}, {"icon", pct > 0 ? "arrow-up" : "arrow-down"},
                                 {"tone", pct > 0 ? "good" : "bad"}, {"color", pct > 0 ? kGood : kBad},
                                 {"title", tr("%1 is %2 %3%").arg(symbol, dir, pct1(pct))}, {"detail", detail.join(QStringLiteral(" · "))},
@@ -1639,6 +1721,16 @@ void FeedStore::rebuild()
     std::stable_sort(m_movers.begin(), m_movers.end(), [](const QVariant &a, const QVariant &b) {
         return a.toMap().value("strength").toDouble() > b.toMap().value("strength").toDouble();
     });
+    m_quoteGroups.clear();
+    for (const bool held : {true, false}) {
+        QVariantList group;
+        for (const QVariant &v : std::as_const(m_quotes))
+            if (v.toMap().value("held").toBool() == held)
+                group << v;
+        if (!group.isEmpty())
+            m_quoteGroups << QVariantMap{{"id", held ? "held" : "watching"}, {"label", held ? tr("Holdings") : tr("Watchlist")},
+                                         {"count", group.size()}, {"quotes", group}};
+    }
     QStringList breadth;
     if (ups)
         breadth << tr("%1 up").arg(ups);
@@ -1646,8 +1738,10 @@ void FeedStore::rebuild()
         breadth << tr("%1 down").arg(downs);
     if (flats)
         breadth << tr("%1 flat").arg(flats);
-    m_marketBreadth = QVariantMap{{"up", ups}, {"down", downs}, {"flat", flats}, {"total", int(m_quotes.size())},
-                                  {"label", breadth.join(QStringLiteral(" · "))}};
+    const QString moves = breadth.join(QStringLiteral(" · "));
+    m_marketBreadth = QVariantMap{{"up", ups}, {"down", downs}, {"flat", flats}, {"total", int(m_quotes.size())}, {"label", moves},
+                                  {"line", joined({newestPrice.isValid() ? tr("As of %1").arg(whenInSentence(newestPrice)) : QString(), moves},
+                                                  QStringLiteral(" · "))}};
 
     // News: the sources, every report for the picker, and the shown one in full.
     m_newsSources.clear();
@@ -1675,7 +1769,7 @@ void FeedStore::rebuild()
                           {"dayLabel", day.isValid() ? dayLabel(day) : QString()},
                           {"agentName", agentName(r.value("agent_id").toString())},
                           {"agentColor", agentColor(r.value("agent_id").toString())},
-                          {"itemCount", r.value("news_items").toList().size()}};
+                          {"countLabel", storyCount(r.value("news_items").toList().size())}};
         m_newsReports << entry;
         if (shown.isEmpty() && (m_shownReportId.isEmpty() || r.value("id").toString() == m_shownReportId))
             shown = r;
@@ -1702,6 +1796,7 @@ void FeedStore::rebuild()
         QVariantList sections;
         QHash<QString, int> sectionIndex;
         QVariantMap hero;
+        qsizetype heroAt = 0;
         for (const QVariant &iv : std::as_const(items)) {
             QVariantMap item = iv.toMap();
             const QString key = item.value("section_key").toString();
@@ -1719,8 +1814,10 @@ void FeedStore::rebuild()
             item.insert("isHero", !heroKey.isEmpty() && item.value("item_key").toString() == heroKey);
             item.insert("imageUrl", item.value("image_url").toString());
             item.insert("sourceDomain", item.value("source_domain").toString());
-            if (item.value("isHero").toBool())
+            if (item.value("isHero").toBool()) {
                 hero = item;
+                heroAt = m_stories.size();
+            }
             QVariantList sectionItems = section.value("items").toList();
             sectionItems << item;
             section.insert("items", sectionItems);
@@ -1729,6 +1826,9 @@ void FeedStore::rebuild()
         }
         if (hero.isEmpty() && !m_stories.isEmpty())
             hero = m_stories.first().toMap();
+        QVariantList others = m_stories;
+        if (!others.isEmpty())
+            others.removeAt(heroAt);
         m_news = QVariantMap{{"id", shown.value("id")},
                              {"slug", shown.value("slug")},
                              {"displayDate", shown.value("display_date").toString().isEmpty() ? QLocale().toString(day, QStringLiteral("MMMM d, yyyy")) : shown.value("display_date")},
@@ -1737,14 +1837,19 @@ void FeedStore::rebuild()
                              {"agentName", agentName(shown.value("agent_id").toString())},
                              {"agentColor", agentColor(shown.value("agent_id").toString())},
                              {"hero", hero},
+                             {"others", others},
                              {"sections", sections},
-                             {"itemCount", m_stories.size()}};
+                             {"countLabel", storyCount(m_stories.size())}};
     }
     rebuildProductivity(agentById);
     rebuildTimeline(agentById);
+    rebuildDays();
+    rebuildAhead();
     applyDismissals(); // needsYou, then the highlights
     rebuildAsks();
     m_calendarSources.clear();
+    QStringList unread; // the calendars whose last sync failed
+    QString firstError;
     for (const QVariant &v : std::as_const(m_rawCalendarSources)) {
         QVariantMap c = v.toMap();
         const QDateTime at = parseTimestamp(c.value("last_synced_at").toString());
@@ -1755,13 +1860,21 @@ void FeedStore::rebuild()
                         {"eventCount", c.value("event_count").toInt()},
                         {"syncedLabel", at.isValid() ? (at.date() == m_today ? timeLabel(at) : dayLabel(at.date())) : tr("Not read yet")}};
         m_calendarSources << out;
+        if (out.value("enabled").toBool() && !out.value("error").toString().isEmpty()) {
+            if (unread.isEmpty())
+                firstError = out.value("error").toString();
+            unread << out.value("name").toString();
+        }
     }
+    m_calendarTrouble = unread.isEmpty() ? QString()
+                        : unread.size() == 1 ? tr("%1 didn't sync: %2").arg(unread.first(), firstError)
+                                             : tr("%1 and %2 more didn't sync").arg(unread.first()).arg(unread.size() - 1);
     m_memories.clear();
     for (const QVariant &v : std::as_const(m_rawMemories)) {
         QVariantMap m = v.toMap();
         const QDateTime at = parseTimestamp(m.value("updated_at").toString());
         m.insert("pinned", m.value("pinned").toBool());
-        m.insert("updatedLabel", at.isValid() ? (at.date() == m_today ? timeLabel(at) : dayLabel(at.date())) : QString());
+        m.insert("updatedLabel", movedLabel(at));
         m_memories << m;
     }
     // Nothing new (most syncs: the same rows a minute later): say nothing.
@@ -1800,6 +1913,15 @@ QString kindIcon(const QString &kind)
     if (kind == QLatin1String("alert")) return QStringLiteral("info");
     if (kind == QLatin1String("done")) return QStringLiteral("check");
     return QStringLiteral("chat");
+}
+
+// What a row has room for of a longer text: its first sentence.
+QString firstSentence(const QString &text)
+{
+    // A full stop before a capital ends one, but for the usual abbreviations.
+    static const QRegularExpression end(QStringLiteral(
+        "(?<=[.!?])(?<!\\bDr\\.|\\bMr\\.|\\bMrs\\.|\\bMs\\.|\\bSt\\.|\\bvs\\.)\\s+(?=\\p{Lu})|;\\s+|\\s*\\n\\s*"));
+    return text.trimmed().section(end, 0, 0).simplified();
 }
 
 QString statusLabel(const QString &status)
@@ -1844,20 +1966,21 @@ QStringList stageNames(const QVariant &stages)
     return names;
 }
 
-// A metric's value as people read it: 1.2M, 4,280, 99.98 %, 212 ms.
+// A metric's value as people read it: 1.2M, 4,280, 99.98%, 212 ms, −$1,250.50.
 QString metricLabel(double value, const QString &unit)
 {
+    static const QHash<QString, QString> currencies{{"USD", "$"}, {"$", "$"}, {"EUR", "€"}, {"€", "€"}, {"GBP", "£"}, {"£", "£"}};
     const QLocale locale;
     QString number;
     const double a = qAbs(value);
-    if (a >= 1e9) number = locale.toString(value / 1e9, 'f', 1) + QStringLiteral("B");
-    else if (a >= 1e6) number = locale.toString(value / 1e6, 'f', 1) + QStringLiteral("M");
-    else if (a >= 1e4) number = locale.toString(qRound64(value));
-    else if (a == std::floor(a)) number = locale.toString(qRound64(value));
-    else number = locale.toString(value, 'f', 2);
-    if (unit == QLatin1String("USD")) return QStringLiteral("$") + number;
+    if (a >= 1e9) number = locale.toString(a / 1e9, 'f', 1) + QStringLiteral("B");
+    else if (a >= 1e6) number = locale.toString(a / 1e6, 'f', 1) + QStringLiteral("M");
+    else if (a >= 1e4) number = locale.toString(qRound64(a));
+    else if (a == std::floor(a)) number = locale.toString(qRound64(a));
+    else number = locale.toString(a, 'f', 2);
+    number = (value < 0 ? QStringLiteral("−") : QString()) + currencies.value(unit) + number;
     if (unit == QLatin1String("%")) return number + QStringLiteral("%");
-    return unit.isEmpty() ? number : number + QLatin1Char(' ') + unit;
+    return unit.isEmpty() || currencies.contains(unit) ? number : number + QLatin1Char(' ') + unit;
 }
 
 } // namespace
@@ -2007,7 +2130,9 @@ void FeedStore::rebuildAsks()
             || !a.value("withdrawn_at").toString().isEmpty())
             continue;
         const QDateTime expires = parseTimestamp(a.value("expires_at").toString());
-        if (expires.isValid() && expires <= nowDt)
+        // Put off: until then, unless it would have closed by then (its agent moved the end).
+        const QDateTime putOff = m_asksPutOff.value(id);
+        if ((expires.isValid() && expires <= nowDt) || (putOff > nowDt && !(expires.isValid() && putOff >= expires)))
             continue;
         // The labels exactly as the server has them: answer_ask looks the
         // answer up by its label, so one tidied here (a double space, the
@@ -2041,6 +2166,21 @@ void FeedStore::rebuildAsks()
         return;
     m_asks = out;
     emit asksChanged();
+    rebuildNeeds();
+}
+
+void FeedStore::putOffAsk(const QString &id)
+{
+    // Half an hour, or half of what is left: it is asked again before it closes.
+    qint64 secs = kAskPutOffSecs;
+    for (const QVariant &v : std::as_const(m_rawAsks)) {
+        const QVariantMap a = v.toMap();
+        const QDateTime expires = parseTimestamp(a.value("expires_at").toString());
+        if (a.value("id").toString() == id && expires.isValid())
+            secs = qMin(secs, now().secsTo(expires) / 2);
+    }
+    m_asksPutOff.insert(id, now().addSecs(secs));
+    rebuildAsks();
 }
 
 void FeedStore::answer(const QString &id, const QString &choice)
@@ -2145,14 +2285,12 @@ void FeedStore::commitAnswer()
 QVariantMap FeedStore::dayLoad(const QVariantList &events, qint64 dayStartMs, qint64 dayEndMs)
 {
     constexpr qint64 minute = 60 * 1000;
-    constexpr qint64 quarter = 15 * minute;
-    constexpr int window = 8; // quarter hours: the two hours heat looks at
     struct Timed { QString id; qint64 start; qint64 end; };
     // Each timed event's part of this day, by start then end.
     std::vector<Timed> timed;
     for (const QVariant &v : events) {
         const QVariantMap e = v.toMap();
-        if (e.value("all_day").toBool())
+        if (e.value("all_day").toBool()) // or timed, but on all through this day (rebuildDays)
             continue;
         const qint64 start = std::max(e.value("startMs").toLongLong(), dayStartMs);
         const qint64 end = std::min(e.value("endMs").toLongLong(), dayEndMs);
@@ -2209,27 +2347,6 @@ QVariantMap FeedStore::dayLoad(const QVariantList &events, qint64 dayStartMs, qi
             reach = std::make_pair(e.end, e.id);
     }
 
-    // Booked quarter hours (overlaps count once, at the larger share), then
-    // the booked share of the two hours around each.
-    const int quarters = std::max<int>(1, int(std::llround(double(dayEndMs - dayStartMs) / quarter)));
-    std::vector<double> booked(size_t(quarters), 0.0);
-    for (const Timed &e : timed) {
-        const int first = int((e.start - dayStartMs) / quarter);
-        const int last = int((e.end - dayStartMs + quarter - 1) / quarter);
-        for (int i = std::max(0, first); i < std::min(quarters, last); ++i) {
-            const qint64 slotStart = dayStartMs + i * quarter;
-            const qint64 covered = std::min(e.end, slotStart + quarter) - std::max(e.start, slotStart);
-            booked[size_t(i)] = std::max(booked[size_t(i)], double(covered) / quarter);
-        }
-    }
-    QVariantList heat;
-    for (int i = 0; i < quarters; ++i) {
-        double sum = 0;
-        for (int j = std::max(0, i - window / 2); j < std::min(quarters, i + window / 2); ++j)
-            sum += booked[size_t(j)];
-        heat << sum / window;
-    }
-
     // Stretches: events joined while the next starts within 15 minutes of
     // the latest end, with their booked time. The busiest is the one of two
     // or more with the most, the earlier on a tie.
@@ -2256,17 +2373,7 @@ QVariantMap FeedStore::dayLoad(const QVariantList &events, qint64 dayStartMs, qi
             {"conflictCount", int(conflicts.size())},
             {"backToBackCount", links},
             {"busiestStartMs", busy ? top->start : qint64(0)},
-            {"busiestEndMs", busy ? top->end : qint64(0)},
-            {"heat", heat}};
-}
-
-QString FeedStore::heatColor(double heat)
-{
-    if (heat <= 0.001)
-        return QStringLiteral("#00000000");
-    QColor c = heat >= 0.75 ? QColor(0xE5, 0x60, 0x4D) : QColor(0xF2, 0xA9, 0x3B);
-    c.setAlphaF(float(heat >= 0.75 ? 0.9 : 0.25 + 0.75 * heat / 0.75));
-    return c.name(QColor::HexArgb);
+            {"busiestEndMs", busy ? top->end : qint64(0)}};
 }
 
 QVariantList FeedStore::groupProjects(const QVariantList &projects)
@@ -2336,21 +2443,51 @@ void FeedStore::rebuildProductivity(const QHash<QString, QVariantMap> &agentById
         p.insert("track", track);
         p.insert("stageFor", !track.value("current").toString().isEmpty()
                                  ? timeInStage(parseTimestamp(p.value("stage_since").toString()), nowDt) : QString());
-        const QDateTime updated = parseTimestamp(p.value("updated_at").toString());
-        p.insert("updatedLabel", updated.isValid() ? (updated.date() == m_today ? timeLabel(updated) : dayLabel(updated.date())) : QString());
+        p.insert("updatedLabel", movedLabel(parseTimestamp(p.value("updated_at").toString())));
+        QString kind = p.value("kind").toString();
+        if (!kind.isEmpty())
+            kind[0] = kind.at(0).toUpper();
+        QStringList byline{p.value("statusLabel").toString(), kind, p.value("agentName").toString()};
+        byline.removeAll(QString());
+        p.insert("byline", byline.join(QStringLiteral(" · ")));
         QVariantList updates = p.value("project_updates").toList();
         std::stable_sort(updates.begin(), updates.end(), [](const QVariant &a, const QVariant &b) {
             return parseTimestamp(a.toMap().value("happened_at").toString()) > parseTimestamp(b.toMap().value("happened_at").toString());
         });
         for (QVariant &uv : updates) {
             QVariantMap u = uv.toMap();
-            const QDateTime at = parseTimestamp(u.value("happened_at").toString());
-            u.insert("whenLabel", at.isValid() ? (at.date() == m_today ? timeLabel(at) : dayLabel(at.date()) + QStringLiteral(" · ") + timeLabel(at)) : QString());
+            u.insert("whenLabel", movedLabel(parseTimestamp(u.value("happened_at").toString())));
             u.insert("icon", kindIcon(u.value("kind").toString()));
             uv = u;
         }
         p.insert("updates", updates);
         p.insert("lastUpdate", updates.isEmpty() ? QVariant() : updates.first());
+        // The one line a list shows under the name: what stops it, else what
+        // comes next, else what happened last, else how far along it is.
+        const QString next = firstSentence(p.value("next_step").toString());
+        const QString last = updates.isEmpty() ? QString() : firstSentence(updates.first().toMap().value("text").toString());
+        const QString headline = track.value("headline").toString();
+        const QString stageFor = p.value("stageFor").toString();
+        QString line = p.value("statusLabel").toString();
+        if (status == QLatin1String("blocked")) {
+            if (!track.value("current").toString().isEmpty())
+                line = stageFor.isEmpty() ? headline : tr("%1 for %2").arg(headline, stageFor);
+            else if (!next.isEmpty())
+                line = tr("Blocked. Next: %1").arg(next);
+        } else if (!next.isEmpty() && status != QLatin1String("done")) {
+            line = tr("Next: %1").arg(next);
+        } else if (!last.isEmpty()) {
+            line = last;
+        } else if (!headline.isEmpty()) {
+            line = status == QLatin1String("done") ? headline : tr("%1, %2").arg(headline, track.value("position").toString());
+        } else if (p.value("hasProgress").toBool()) {
+            line = tr("%1% done").arg(qRound(p.value("progress").toDouble()));
+        }
+        // Paused, whatever it says: the list mixes it with the active ones.
+        const QString label = p.value("statusLabel").toString();
+        if (status == QLatin1String("paused") && !line.startsWith(label))
+            line = QStringLiteral("%1. %2").arg(label, line);
+        p.insert("line", line);
         m_projects << p;
     }
     std::stable_sort(m_projects.begin(), m_projects.end(), [](const QVariant &a, const QVariant &b) {
@@ -2360,6 +2497,23 @@ void FeedStore::rebuildProductivity(const QHash<QString, QVariantMap> &agentById
         return ma.value("sort_order").toInt() < mb.value("sort_order").toInt();
     });
     m_projectGroups = groupProjects(m_projects);
+
+    QVariantList moved;
+    m_currentProjects.clear();
+    const auto changedAt = [](const QVariant &v) {
+        const QVariantMap p = v.toMap();
+        return qMax(parseTimestamp(p.value("updated_at").toString()),
+                    parseTimestamp(p.value("lastUpdate").toMap().value("happened_at").toString()));
+    };
+    for (const QVariant &v : std::as_const(m_projects)) {
+        const QString status = v.toMap().value("status").toString();
+        if (status == QLatin1String("blocked"))
+            m_currentProjects << v;
+        else if (status != QLatin1String("done") && changedAt(v) > nowDt.addDays(-kCurrentProjectDays))
+            moved << v;
+    }
+    std::stable_sort(moved.begin(), moved.end(), [&](const QVariant &a, const QVariant &b) { return changedAt(a) > changedAt(b); });
+    m_currentProjects << moved.mid(0, qMax(0, kMaxCurrentProjects - int(m_currentProjects.size())));
 
     // Metrics: the visible ones in order, each with its history, then grouped.
     QHash<QString, QVariantList> rowsByKey;
@@ -2411,24 +2565,27 @@ void FeedStore::rebuildProductivity(const QHash<QString, QVariantMap> &agentById
         m.insert("history", history);
         m.insert("asOfLabel", asOf.isValid() ? (asOf.date() == m_today ? timeLabel(asOf) : dayLabel(asOf.date())) : QString());
         m.insert("agentName", agentName(m.value("agent_id").toString()));
-        // Which way is good news for it and which way it went (`up` counts a
-        // percentage-only change as 0), its range, whether it's live and when
-        // its value last moved here.
+        // Which way it went (`up` counts a percentage-only change as 0),
+        // whether that is good news, its range and when its value last moved here.
         const QString key = m.value("key").toString();
         const bool upGood = upIsGood(unit, key);
         const double move = rowHasDelta || !rowHasPct ? delta : pct;
-        m.insert("goodDirection", upGood ? "up" : "down");
         m.insert("trend", move > 0 ? "up" : move < 0 ? "down" : "flat");
         m.insert("good", move == 0 || (move > 0) == upGood);
         addRange(m, history, [&unit](double v) { return metricLabel(v, unit); });
-        m.insert("fresh", isFresh(asOf, nowDt));
+        QVariantList ranges;
+        addHistoryRange(ranges, m, tr("Last %1 values").arg(history.size()));
+        m.insert("ranges", ranges);
         markChange(m, QStringLiteral("m:") + key, value);
         // Far off its usual: a robust z over the history, or, with too little
         // history (or none that varies) for one, a 10% jump the agent reported.
         QList<double> points;
         for (const QVariant &h : std::as_const(history))
             points << h.toDouble();
-        const std::optional<double> usual = median(points.mid(0, points.size() - 1));
+        std::optional<double> usual = median(points.mid(0, points.size() - 1));
+        // Between two whole numbers there is no half a sale.
+        if (usual && std::all_of(points.cbegin(), points.cend(), [](double p) { return p == std::floor(p); }))
+            usual = std::round(*usual);
         m.insert("usualLabel", usual ? metricLabel(*usual, unit) : QString());
         int dir = 0;
         double strength = 0;
@@ -2503,9 +2660,11 @@ void FeedStore::rebuildProductivity(const QHash<QString, QVariantMap> &agentById
                 const double max = w.value("max").toDouble() > 0 ? w.value("max").toDouble() : 100;
                 const double value = w.value("value").toDouble();
                 w.insert("fraction", qBound(0.0, value / max, 1.0));
-                w.insert("valueLabel", unit == QLatin1String("%") || w.value("max").isNull()
-                                           ? QStringLiteral("%1%").arg(qRound(value / max * 100))
-                                           : QStringLiteral("%1 / %2").arg(metricLabel(value, unit), metricLabel(max, unit)));
+                // A count ("14 / 20") says how far along it is beside the bar.
+                const QString share = QStringLiteral("%1%").arg(qRound(value / max * 100));
+                const bool counts = unit != QLatin1String("%") && !w.value("max").isNull();
+                w.insert("valueLabel", counts ? QStringLiteral("%1 / %2").arg(metricLabel(value, unit), metricLabel(max, unit)) : share);
+                w.insert("fractionLabel", counts ? share : QString());
             } else if (type == QLatin1String("status")) {
                 const QString state = w.value("state").toString();
                 w.insert("stateColor", state == QLatin1String("ok") ? QStringLiteral("#3DB37A")
@@ -2532,26 +2691,48 @@ void FeedStore::rebuildProductivity(const QHash<QString, QVariantMap> &agentById
         d.insert("widgets", widgets);
         d.insert("agentName", agentName(d.value("agent_id").toString()));
         d.insert("agentColor", agentColor(d.value("agent_id").toString()));
-        const QDateTime updated = parseTimestamp(d.value("updated_at").toString());
-        d.insert("updatedLabel", updated.isValid() ? (updated.date() == m_today ? timeLabel(updated) : dayLabel(updated.date())) : QString());
+        const QString updated = inSentence(movedLabel(parseTimestamp(d.value("updated_at").toString())));
+        const QString by = d.value("agentName").toString();
+        d.insert("updatedLine", updated.isEmpty() ? QString() : by.isEmpty() ? tr("Updated %1").arg(updated) : tr("Updated %1 by %2").arg(updated, by));
         m_dashboards << d;
     }
 
-    // Events: by start, with labels; the days from today on; what's next.
+    // Events: by start, with labels; what's next.
     m_events.clear();
     for (const QVariant &v : std::as_const(m_rawEvents)) {
         QVariantMap e = v.toMap();
-        const QDateTime start = parseTimestamp(e.value("starts_at").toString());
-        const QDateTime end = parseTimestamp(e.value("ends_at").toString());
+        const bool allDay = e.value("all_day").toBool();
+        const auto at = [&e, allDay](const char *key) {
+            const QDateTime t = parseTimestamp(e.value(key).toString());
+            // Synced calendars send an all-day event as a date, at midnight UTC: the same day everywhere.
+            const QDateTime utc = t.toUTC();
+            return allDay && t.isValid() && utc.time() == QTime(0, 0) ? utc.date().startOfDay() : t;
+        };
+        const QDateTime start = at("starts_at");
+        QDateTime end = at("ends_at");
         if (!start.isValid())
             continue;
+        if (allDay) { // whole days: the end comes as the last day's last second, or as the next midnight
+            const qint64 secs = parseTimestamp(e.value("starts_at").toString()).secsTo(parseTimestamp(e.value("ends_at").toString()));
+            end = start.date().addDays(qMax<qint64>(1, qRound64(secs / 86400.0))).startOfDay();
+        }
         e.insert("startMs", start.toMSecsSinceEpoch());
         e.insert("endMs", end.toMSecsSinceEpoch());
         e.insert("day", start.date().toString(Qt::ISODate));
         e.insert("dayLabel", dayLabel(start.date()));
         e.insert("dayHeading", dayHeading(start.date()));
-        e.insert("timeLabel", e.value("all_day").toBool() ? tr("All day") : timeLabel(start) + QStringLiteral(" – ") + timeLabel(end));
-        e.insert("startLabel", e.value("all_day").toBool() ? tr("All day") : timeLabel(start));
+        e.insert("startLabel", allDay ? tr("All day") : timeLabel(start));
+        e.insert("endLabel", allDay || end <= start ? QString() : timeLabel(end));
+        // A day long or more: on which days, too, each glued to its time.
+        const bool overDays = !allDay && start.addDays(1) <= end;
+        e.insert("overDays", overDays);
+        const auto label = [&e, overDays](const char *key, const QDateTime &t) {
+            const QString time = e.value(key).toString();
+            return overDays ? (QLocale().toString(t.date(), QStringLiteral("ddd ")) + time).replace(QLatin1Char(' '), QChar::Nbsp) : time;
+        };
+        e.insert("timeLabel", joined({label("startLabel", start), label("endLabel", end)}, QStringLiteral(" – ")));
+        e.insert("place", placeLabel(e.value("location").toString()));
+        e.insert("line", joined({e.value("calendar").toString(), e.value("place").toString()}, QStringLiteral(", ")));
         e.insert("color", e.value("color").toString().isEmpty() ? agentColor(e.value("agent_id").toString()) : e.value("color"));
         e.insert("now", start <= nowDt && end >= nowDt);
         e.insert("past", end < nowDt);
@@ -2565,69 +2746,98 @@ void FeedStore::rebuildProductivity(const QHash<QString, QVariantMap> &agentById
             return ma.value("all_day").toBool();
         return ma.value("startMs").toLongLong() < mb.value("startMs").toLongLong();
     });
-    m_eventDays.clear();
     m_upcoming.clear();
-    QHash<QString, int> dayIndex;
     for (const QVariant &v : std::as_const(m_events)) {
         const QVariantMap e = v.toMap();
-        if (e.value("day").toString() < m_today.toString(Qt::ISODate))
-            continue;
-        const QString day = e.value("day").toString();
-        if (!dayIndex.contains(day)) {
-            dayIndex.insert(day, m_eventDays.size());
-            m_eventDays << QVariantMap{{"day", day}, {"dayLabel", e.value("dayLabel")}, {"events", QVariantList()},
-                                       {"dateLabel", QLocale().toString(QDate::fromString(day, Qt::ISODate), QStringLiteral("MMMM d"))}};
-        }
-        QVariantMap d = m_eventDays.at(dayIndex.value(day)).toMap();
-        QVariantList list = d.value("events").toList();
-        list << e;
-        d.insert("events", list);
-        m_eventDays[dayIndex.value(day)] = d;
-        if (!e.value("past").toBool() && m_upcoming.size() < 4)
+        if (m_upcoming.size() < 4 && !e.value("past").toBool()) // one still on from an earlier day too
             m_upcoming << e;
     }
-    // Each day's load: what clashes and what runs back to back (marked on
-    // its events, here and in the agenda), the busiest stretch, and the heat
-    // the day view draws beside its hours.
-    QHash<QString, QString> clashById;
-    for (int i = 0; i < m_eventDays.size(); ++i) {
-        QVariantMap d = m_eventDays.at(i).toMap();
-        const QDate date = QDate::fromString(d.value("day").toString(), Qt::ISODate);
-        const QVariantMap load = dayLoad(d.value("events").toList(), date.startOfDay().toMSecsSinceEpoch(),
-                                         date.addDays(1).startOfDay().toMSecsSinceEpoch());
+}
+
+// Calendar's days: today and the six after it whatever is on them, then every
+// later day with something on. After the timeline, which shapes the tasks.
+void FeedStore::rebuildDays()
+{
+    struct Day { QVariantList events, tasks; };
+    QMap<QDate, Day> days;
+    for (int i = 0; i < 7; ++i)
+        days.insert(m_today.addDays(i), {});
+    const auto dayOf = [](const QVariant &v) { return QDate::fromString(v.toMap().value("day").toString(), Qt::ISODate); };
+    // An event is on every day it touches, and its row says what of it is that day's.
+    for (const QVariant &v : std::as_const(m_events)) {
+        QVariantMap e = v.toMap();
+        const QDate first = dayOf(v);
+        const QDate last = qMax(first, QDateTime::fromMSecsSinceEpoch(e.value("endMs").toLongLong() - 1).date());
+        const QString start = e.value("startLabel").toString(), end = e.value("endLabel").toString();
+        const bool timed = first < last && !e.value("all_day").toBool();
+        for (QDate d = qMax(first, m_today); d <= qMin(last, m_today.addDays(60)); d = d.addDays(1)) {
+            if (timed) {
+                const bool whole = d.startOfDay().toMSecsSinceEpoch() >= e.value("startMs").toLongLong()
+                    && d.addDays(1).startOfDay().toMSecsSinceEpoch() <= e.value("endMs").toLongLong();
+                e.insert("all_day", whole);
+                e.insert("startLabel", whole ? tr("All day") : d == first ? start : tr("Until"));
+                // A night's ends at its time; a longer one's, on its first day, on which day.
+                e.insert("endLabel", whole ? QString() : d == first && e.value("overDays").toBool()
+                                                 ? tr("to %1").arg(QLocale().toString(last, QStringLiteral("ddd"))) : end);
+            }
+            days[d].events << e;
+        }
+        if (first > m_today.addDays(60))
+            days[first].events << v;
+    }
+    for (const QVariant &v : std::as_const(m_tasks))
+        days[dayOf(v)].tasks << v;
+
+    m_eventDays.clear();
+    for (auto it = days.begin(); it != days.end(); ++it) {
+        const QDate date = it.key();
+        QVariantList &events = it.value().events;
+        const QVariantList &tasks = it.value().tasks;
+
+        // What clashes and what runs back to back, in words and with what:
+        // "conflict" alone leaves you looking for it.
+        const QVariantMap load = dayLoad(events, date.startOfDay().toMSecsSinceEpoch(), date.addDays(1).startOfDay().toMSecsSinceEpoch());
         const QVariantMap kinds = load.value("kinds").toMap();
-        QVariantList list = d.value("events").toList();
-        for (QVariant &v : list) {
+        const auto clashLabel = [&events](const QVariantMap &e, const QString &clash) {
+            if (clash != QLatin1String("conflict"))
+                return clash.isEmpty() ? QString() : tr("Back to back");
+            for (const QVariant &v : std::as_const(events)) {
+                const QVariantMap other = v.toMap();
+                if (other.value("id") != e.value("id") && !other.value("all_day").toBool()
+                    && other.value("startMs").toLongLong() < e.value("endMs").toLongLong()
+                    && other.value("endMs").toLongLong() > e.value("startMs").toLongLong())
+                    return tr("Overlaps %1").arg(other.value("title").toString());
+            }
+            return tr("Overlaps another event");
+        };
+        QStringList titles;
+        for (QVariant &v : events) {
             QVariantMap e = v.toMap();
             const QString clash = kinds.value(e.value("id").toString()).toString();
             e.insert("clash", clash);
-            if (!clash.isEmpty())
-                clashById.insert(e.value("id").toString(), clash);
+            e.insert("clashLabel", clashLabel(e, clash));
+            titles << e.value("title").toString();
             v = e;
         }
-        d.insert("events", list);
-        d.insert("conflicts", load.value("conflicts"));
+        for (const QVariant &v : tasks)
+            titles << v.toMap().value("title").toString();
+
         const int conflicts = load.value("conflictCount").toInt();
         const int links = load.value("backToBackCount").toInt();
-        d.insert("conflictCount", conflicts);
-        d.insert("conflictLabel", conflicts == 0 ? QString() : conflicts == 1 ? tr("1 conflict") : tr("%1 conflicts").arg(conflicts));
-        d.insert("backToBackLabel", links == 0 ? QString() : tr("%1 back to back").arg(links));
         const qint64 busyFrom = load.value("busiestStartMs").toLongLong();
-        d.insert("busiestLabel", busyFrom == 0 ? QString()
-                                               : tr("Busiest %1 – %2").arg(timeLabel(QDateTime::fromMSecsSinceEpoch(busyFrom)),
-                                                                           timeLabel(QDateTime::fromMSecsSinceEpoch(load.value("busiestEndMs").toLongLong()))));
-        QVariantList heatSlots;
-        const QVariantList heat = load.value("heat").toList();
-        for (int s = 0; s < heat.size(); ++s)
-            if (heat.at(s).toDouble() > 0.001)
-                heatSlots << QVariantMap{{"hour", s / 4.0}, {"color", heatColor(heat.at(s).toDouble())}};
-        d.insert("heatSlots", heatSlots);
-        m_eventDays[i] = d;
-    }
-    for (QVariant &v : m_events) {
-        QVariantMap e = v.toMap();
-        e.insert("clash", clashById.value(e.value("id").toString()));
-        v = e;
+        const auto at = [this](qint64 ms) { return timeLabel(QDateTime::fromMSecsSinceEpoch(ms)); };
+        const QString weekday = QLocale().toString(date, QStringLiteral("dddd"));
+        const QString dateLabel = QLocale().toString(date, QStringLiteral("MMMM d"));
+        const QString name = date == m_today ? tr("Today") : date == m_today.addDays(1) ? tr("Tomorrow") : weekday;
+        m_eventDays << QVariantMap{
+            {"day", date.toString(Qt::ISODate)}, {"short", QLocale().toString(date, QStringLiteral("ddd"))}, {"number", QString::number(date.day())},
+            {"name", name}, {"heading", date < m_today.addDays(7) ? name : weekday + QStringLiteral(", ") + dateLabel}, {"dateLabel", dateLabel},
+            {"countLabel", joined({events.isEmpty() ? QString() : events.size() == 1 ? tr("1 event") : tr("%1 events").arg(events.size()),
+                                   tasks.isEmpty() ? QString() : tr("%1 to do").arg(tasks.size())}, QStringLiteral(", "))},
+            {"line", titles.join(QStringLiteral(", "))}, {"events", events}, {"tasks", tasks}, {"conflictCount", conflicts},
+            {"loadLabel", joined({busyFrom == 0 ? QString() : tr("Busiest %1 – %2").arg(at(busyFrom), at(load.value("busiestEndMs").toLongLong())),
+                                  conflicts == 0 ? QString() : conflicts == 1 ? tr("1 conflict") : tr("%1 conflicts").arg(conflicts),
+                                  links == 0 ? QString() : tr("%1 back to back").arg(links)}, QStringLiteral(", "))}};
     }
 }
 
@@ -2734,6 +2944,7 @@ void FeedStore::rebuildTimeline(const QHash<QString, QVariantMap> &agentById)
 {
     m_timeline.clear();
     m_tomorrow.clear();
+    m_tasks.clear();
     auto agentName = [&](const QString &id) { return agentById.value(id).value("name").toString(); };
     auto agentColor = [&](const QString &id) {
         const QString c = agentById.value(id).value("color").toString();
@@ -2797,7 +3008,7 @@ void FeedStore::rebuildTimeline(const QHash<QString, QVariantMap> &agentById)
         const QString agent = r.value("agent_id").toString();
         const QString source = agentName(agent).isEmpty() ? tr("Daily Pulse") : agentName(agent);
         add(QVariantMap{{"kind", "news"}, {"id", r.value("id")}, {"agentId", agent},
-                        {"label", tr("%1 · %2 stories").arg(source).arg(items.size())},
+                        {"label", source + QStringLiteral(" · ") + storyCount(items.size())},
                         {"title", hero.value("headline")}, {"detail", detail}, {"imageUrl", hero.value("image_url")},
                         {"color", agentColor(agent)}, {"target", 3}},
             at, at);
@@ -2836,58 +3047,75 @@ void FeedStore::rebuildTimeline(const QHash<QString, QVariantMap> &agentById)
     for (const QVariant &v : std::as_const(m_events)) {
         const QVariantMap e = v.toMap();
         const QString day = e.value("day").toString();
-        if (day != todayKey && day != tomorrowKey)
+        const bool still = day < todayKey && e.value("endMs").toLongLong() > m_today.startOfDay().toMSecsSinceEpoch(); // began earlier: a trip, a night flight
+        if (day != todayKey && day != tomorrowKey && !still)
             continue;
         const QDateTime start = QDateTime::fromMSecsSinceEpoch(e.value("startMs").toLongLong());
         const QDateTime end = QDateTime::fromMSecsSinceEpoch(e.value("endMs").toLongLong());
-        const QString place = e.value("location").toString();
+        const QString place = e.value("place").toString();
         const QVariantMap item{{"kind", "event"}, {"id", e.value("id")}, {"label", e.value("calendar")}, {"title", e.value("title")},
                                {"detail", e.value("all_day").toBool() ? e.value("calendar").toString()
                                                                      : e.value("timeLabel").toString() + (place.isEmpty() ? QString() : QStringLiteral(" · ") + place)},
                                {"color", e.value("color")}, {"allDay", e.value("all_day")}, {"target", 6}};
-        if (day == todayKey)
+        if (day != tomorrowKey)
             add(item, start, end);
         else
             m_tomorrow << row(item, start, end, m_today.addDays(1));
     }
 
-    // Todos and reminders. A reminder sits at its time today; a todo due at a
-    // time today sits there too, and one due today (the whole day), overdue
-    // or undated heads the day with the all-day rows.
+    // Todos and reminders. A reminder sits at its time; a todo due at a time
+    // sits there too, and one due that day (the whole day) heads it with the
+    // all-day rows. One that is overdue or undated is today's. Today's are on
+    // the timeline; every day's go to Calendar's days (rebuildDays).
     for (const QVariant &v : std::as_const(m_rawTodos)) {
         const QVariantMap t = v.toMap();
         if (!t.value("done_at").toString().isEmpty())
             continue;
         const bool reminder = t.value("kind").toString() == QLatin1String("reminder");
         const QDateTime due = parseTimestamp(t.value("due_at").toString());
-        if (reminder ? !due.isValid() || due.date() != m_today : due.isValid() && due.date() > m_today)
+        if (reminder && (!due.isValid() || due.date() < m_today))
             continue;
-        const bool timed = due.isValid() && !t.value("all_day").toBool() && due.date() == m_today;
+        const QDate day = due.isValid() && due.date() > m_today ? due.date() : m_today;
+        const bool timed = reminder || (due.isValid() && !t.value("all_day").toBool() && due.date() == day);
         // "Grok · To do" over the title, as other rows name their source;
         // under it, when it's due and the notes.
         const QString kindWord = reminder ? tr("Reminder") : tr("To do");
         const QString source = agentName(t.value("agent_id").toString());
         QStringList detail;
-        if (!reminder && due.isValid())
-            detail << (due.date() < m_today ? tr("Was due %1").arg(dayLabel(due.date()))
-                       : timed           ? tr("Due by %1").arg(timeLabel(due))
-                                         : tr("Due today"));
+        if (!reminder && due.isValid() && due.date() < m_today)
+            detail << tr("Was due %1").arg(inSentence(dayLabel(due.date())));
+        else if (!reminder && timed)
+            detail << tr("Due by %1").arg(timeLabel(due));
+        else if (!reminder && due.isValid() && day == m_today)
+            detail << tr("Due today");
         const QString notes = t.value("notes").toString().simplified();
         if (!notes.isEmpty())
             detail << notes;
-        const QDateTime at = timed || reminder ? due : m_today.startOfDay();
-        add(QVariantMap{{"kind", reminder ? "reminder" : "todo"}, {"id", t.value("id")},
-                        {"label", source.isEmpty() ? kindWord : source + QStringLiteral(" · ") + kindWord}, {"title", t.value("title")},
-                        {"detail", detail.join(QStringLiteral(" · "))},
-                        {"color", agentColor(t.value("agent_id").toString())}, {"allDay", !(timed || reminder)}, {"target", 6}},
-            at, at);
-        if (!(timed || reminder)) {
-            // Not "All day": it's a thing to do, not a day-long event.
-            QVariantMap row = m_timeline.takeLast().toMap();
-            row.insert("timeLabel", tr("To do"));
-            m_timeline << row;
-        }
+        const QDateTime at = timed ? due : day.startOfDay();
+        QVariantMap item = row(QVariantMap{{"kind", reminder ? "reminder" : "todo"}, {"id", t.value("id")},
+                                           {"label", source.isEmpty() ? kindWord : source + QStringLiteral(" · ") + kindWord},
+                                           {"title", t.value("title")}, {"detail", detail.join(QStringLiteral(" · "))},
+                                           {"color", agentColor(t.value("agent_id").toString())}, {"allDay", !timed}, {"target", 6}},
+                               at, at, day);
+        if (!timed)
+            item.insert("timeLabel", tr("To do")); // not "All day": it's a thing to do, not a day-long event
+        if (day == m_today)
+            m_timeline << item;
+        else if (day == m_today.addDays(1))
+            m_tomorrow << item;
+        item.insert("day", day.toString(Qt::ISODate));
+        item.insert("when", timed ? timeLabel(at) : tr("To do"));
+        item.insert("line", joined({item.value("detail").toString(), source}, QStringLiteral(" · ")));
+        m_tasks << item;
     }
+    std::stable_sort(m_tasks.begin(), m_tasks.end(), [](const QVariant &a, const QVariant &b) {
+        const QVariantMap ma = a.toMap(), mb = b.toMap();
+        if (ma.value("day") != mb.value("day"))
+            return ma.value("day").toString() < mb.value("day").toString();
+        if (ma.value("allDay").toBool() != mb.value("allDay").toBool())
+            return mb.value("allDay").toBool();
+        return ma.value("startMs").toLongLong() < mb.value("startMs").toLongLong();
+    });
 
     // All-day first, then by start.
     const auto byStart = [](const QVariant &a, const QVariant &b) {
@@ -2989,6 +3217,7 @@ void FeedStore::onMinute()
     // the new minute whole on the first signal.
     rebuildHighlights(); // "starts in 12 min", a brief turning an hour old
     rebuildAsks();       // "12 min ago", one running out
+    rebuildAhead();      // what just ended leaves
     emit nowAngleChanged();
     m_minuteTimer.start(untilNextMinute(now()));
 }
@@ -3073,7 +3302,7 @@ void FeedStore::rebuildHighlights()
             detail << s.widget.value("detail").toString();
         detail << s.board.value("title").toString();
         if (statuses.size() > 1)
-            detail << tr("+%1 more").arg(statuses.size() - 1);
+            detail << tr("%1 more to check").arg(statuses.size() - 1);
         QVariantMap status = item(QStringLiteral("status:%1:%2").arg(s.board.value("id").toString(), label), "status", "bolt",
                                   down ? "bad" : "warn", s.widget.value("stateColor"),
                                   down ? tr("%1 is down").arg(label) : tr("%1 has a warning").arg(label), detail.join(QStringLiteral(" · ")),
@@ -3136,15 +3365,124 @@ void FeedStore::rebuildHighlights()
                     pulse.value("label").toString(), 3, pulse.value("id"), tr("Tell me more about “%1”").arg(clip(headline, 70)));
     }
 
-    while (out.size() > kMaxHighlights)
-        out.removeLast();
-    if (out == m_highlights)
-        return;
-    // Whatever has been dismissed stays out.
+    // Whatever has been dismissed stays out, and the next one down moves up.
     out.erase(std::remove_if(out.begin(), out.end(), [this](const QVariant &v) { return isDismissed(v.toMap().value("id").toString()); }),
               out.end());
-    m_highlights = out;
-    emit highlightsChanged();
+    while (out.size() > kMaxHighlights)
+        out.removeLast();
+    if (out != m_highlights) {
+        m_highlights = out;
+        emit highlightsChanged();
+    }
+    rebuildNeeds();
+}
+
+// What waits on the person: the asks, then the highlights that are trouble.
+// Called after either changes.
+void FeedStore::rebuildNeeds()
+{
+    QVariantList out;
+    if (!m_asks.isEmpty()) {
+        const QVariantMap a = m_asks.first().toMap();
+        const QString agent = a.value("agentName").toString();
+        out << QVariantMap{{"kind", "ask"}, {"id", a.value("id")}, {"icon", "chat"}, {"color", a.value("agentColor")},
+                           {"title", agent.isEmpty() ? tr("A question for you") : tr("%1 asks").arg(agent)}, {"detail", a.value("question")},
+                           {"count", m_asks.size()}, {"screen", -1}, {"segment", QString()}, {"board", -1}, {"itemId", a.value("id")}};
+    }
+    for (const QVariant &v : std::as_const(m_highlights)) {
+        QVariantMap h = v.toMap();
+        const QString kind = h.value("kind").toString();
+        if (kind != QLatin1String("blocked") && kind != QLatin1String("status")
+            && !(kind == QLatin1String("metric") && h.value("tone").toString() == QLatin1String("bad")))
+            continue;
+        h.insert("count", 1);
+        out << h;
+    }
+    if (out == m_needs)
+        return;
+    m_needs = out;
+    emit needsChanged();
+}
+
+// What is still planned: today's events, reminders and to-dos not over yet,
+// then tomorrow's. Called after each rebuild and each minute.
+void FeedStore::rebuildAhead()
+{
+    const qint64 nowMs = now().toMSecsSinceEpoch();
+    const auto plan = [](const QString &kind) {
+        return kind == QLatin1String("event") || kind == QLatin1String("reminder") || kind == QLatin1String("todo");
+    };
+    // A day's all-day events, then what has a time, then its to-dos: the late
+    // ones first, then the undated.
+    QVariantList rows;
+    const auto take = [&](const QVariantList &from, const QDate &day) {
+        QVariantList late, undated;
+        for (const QVariant &v : from) {
+            QVariantMap r = v.toMap();
+            const QString kind = r.value("kind").toString();
+            const bool over = !r.value("allDay").toBool() && r.value("endMs").toLongLong() <= nowMs;
+            const bool todo = kind == QLatin1String("todo");
+            if (!plan(kind) || (over && !todo))
+                continue;
+            if (over) { // past its time and not done
+                r.insert("allDay", true);
+                r.insert("timeLabel", tr("To do"));
+            }
+            const bool allDay = r.value("allDay").toBool();
+            r.insert("day", day.toString(Qt::ISODate));
+            r.insert("dayLabel", day == m_today ? tr("Today") : tr("Tomorrow"));
+            r.insert("when", allDay ? r.value("timeLabel") : QVariant(r.value("timeLabel").toString() + QLatin1Char(' ') + r.value("ampm").toString()));
+            (over ? late : allDay && todo ? undated : rows) << r;
+        }
+        rows << late << undated;
+    };
+    take(m_timeline, m_today);
+    const qsizetype todays = rows.size();
+    take(m_tomorrow, m_today.addDays(1));
+
+    // The one to know: a day's first with a time, else its first all-day event.
+    const auto pickIn = [&rows](qsizetype from, qsizetype to) {
+        qsizetype allDay = -1;
+        for (qsizetype i = from; i < to; ++i) {
+            const QVariantMap r = rows.at(i).toMap();
+            if (!r.value("allDay").toBool())
+                return i;
+            if (allDay < 0 && r.value("kind").toString() == QLatin1String("event"))
+                allDay = i;
+        }
+        return allDay;
+    };
+    qsizetype pick = pickIn(0, todays);
+    if (pick < 0)
+        pick = pickIn(todays, rows.size());
+    QVariantMap next;
+    if (pick >= 0) {
+        next = rows.takeAt(pick).toMap();
+    } else if (const auto later = std::find_if(m_upcoming.cbegin(), m_upcoming.cend(), [nowMs](const QVariant &v) { return v.toMap().value("endMs").toLongLong() > nowMs; });
+               later != m_upcoming.cend()) {
+        const QVariantMap e = later->toMap();
+        const bool allDay = e.value("all_day").toBool();
+        const QStringList at = e.value("startLabel").toString().split(QLatin1Char(' '));
+        next = QVariantMap{{"kind", "event"}, {"id", e.value("id")}, {"title", e.value("title")}, {"label", e.value("calendar")},
+                           {"detail", allDay ? e.value("calendar") : e.value("timeLabel")}, {"color", e.value("color")},
+                           {"startMs", e.value("startMs")}, {"endMs", e.value("endMs")}, {"allDay", allDay}, {"target", 6},
+                           {"timeLabel", allDay ? tr("All day") : at.value(0)}, {"ampm", allDay ? QString() : at.value(1)},
+                           {"when", allDay ? tr("All day") : e.value("startLabel").toString()},
+                           {"day", e.value("day")}, {"dayLabel", e.value("dayHeading")}};
+    } else if (!rows.isEmpty()) {
+        next = rows.takeFirst().toMap(); // only to-dos: the first of them
+    }
+    // An event's detail says when, and so does a to-do's with a time ("Due by 3:00 pm").
+    const QString kind = next.value("kind").toString();
+    if (kind == QLatin1String("reminder") || (kind == QLatin1String("todo") && next.value("allDay").toBool())) {
+        const QString notes = next.value("detail").toString();
+        next.insert("detail", notes.isEmpty() ? next.value("when").toString() : next.value("when").toString() + QStringLiteral(" · ") + notes);
+    }
+    const QVariantMap out{{"next", next}, {"rest", rows}};
+    if (out == m_ahead)
+        return;
+    m_ahead = out;
+    emit aheadChanged();
 }
 
 QVariantList FeedStore::boardLayout(int board, int columns) const
@@ -3191,11 +3529,12 @@ QVariantList FeedStore::boardLayout(int board, int columns) const
             t.rowSpan = (count + most - 1) / most;
             t.entry.insert("perRow", (count + t.rowSpan - 1) / t.rowSpan);
             auto rank = [](const QString &s) { return s == QLatin1String("down") ? 3 : s == QLatin1String("warn") ? 2 : s == QLatin1String("ok") ? 0 : 1; };
-            QVariantMap worst;
+            auto stateOf = [&](const QVariant &j) { return widgets.at(j.toInt()).toMap().value("state").toString(); };
+            std::stable_sort(indexes.begin(), indexes.end(), [&](const QVariant &a, const QVariant &b) { return rank(stateOf(a)) > rank(stateOf(b)); });
+            const QVariantMap worst = widgets.at(indexes.first().toInt()).toMap();
             int down = 0, warn = 0, ok = 0, unknown = 0;
-            for (qsizetype j = i; j < next; ++j) {
-                const QVariantMap w = widgets.at(j).toMap();
-                const QString state = w.value("state").toString();
+            for (const QVariant &j : std::as_const(indexes)) {
+                const QString state = stateOf(j);
                 if (state == QLatin1String("down"))
                     ++down;
                 else if (state == QLatin1String("warn"))
@@ -3204,8 +3543,6 @@ QVariantList FeedStore::boardLayout(int board, int columns) const
                     ++ok;
                 else
                     ++unknown;
-                if (worst.isEmpty() || rank(state) > rank(worst.value("state").toString()))
-                    worst = w;
             }
             QStringList summary;
             if (down)

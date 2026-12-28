@@ -64,7 +64,7 @@ applies the retention settings after each push.
 Qt 6 with QML for the UI and C++ for data, networking and hardware.
 
 ```
-QML screens  ─ Setup · Home · Briefs · Markets (+ Metrics) · News · Projects · Boards · Calendar
+QML screens  ─ Setup · Home · Calendar · Messages · More (Briefs · Markets (+ Metrics) · News · Projects · Boards · Games)
              ─ AssistantPanel · QuickAnswer · SettingsSheet · screen savers (Ambient, Headlines, Clock, Poster, Split, Day line, Bento, Dial, Ticker)
      │
 FeedStore    ─ demo / pairing / live modes; shapes every feed for QML (labels, colors, sparklines)
@@ -105,8 +105,12 @@ SystemController ─ Wi-Fi, speakers, restart, reboot (through a root helper)
 - **Time-of-day moods.** `DisplayController` publishes a mood (morning, day,
   evening, night); `Theme.qml` maps it to a palette and animates every
   token. Settings → Dark mode swaps in a black palette with neutral greys.
-- **Gradient tiles.** The highlight tiles (Home's brief, Markets' detail,
-  the Calendar's day, the setup screen's field) are one shader pass: a
+- **Calm pages.** One main thing a screen, rows with hairlines rather than
+  boxes, a detail as a page of its own, five places in the nav and the rest
+  behind More. The rules are in
+  [display/docs/LAYOUTS.md](../display/docs/LAYOUTS.md).
+- **Gradient tiles.** The highlight tile (Home's "Up next", the setup
+  screen's field) is one shader pass: a
   pastel mesh gradient with drifting frosted-glass rings blurred into it
   (`GradientTile.blur`), under a fine static film grain.
 - **Motion.** Pages cross-fade and settle, the nav pill springs, cards
@@ -114,8 +118,8 @@ SystemController ─ Wi-Fi, speakers, restart, reboot (through a root helper)
 
 ## Screen savers
 
-After two minutes without a touch (`MCFLY_IDLE_SECONDS`) or a tap on the
-moon: **Ambient**, the default (the clock, what's next and what follows
+After two minutes without a touch (`MCFLY_IDLE_SECONDS`) or a tap on Sleep
+(in More): **Ambient**, the default (the clock, what's next and what follows
 over the moving gradient, which keeps animating at 30 fps while idle, eases
 to 15 after ten minutes untouched (`Theme.saverCalmFps`) and stops when the
 panel is off, with a rail of cards along the bottom: the
@@ -152,7 +156,7 @@ key-less agent, never because something in the snapshot asked.
 `quick` mode (voice) answers in one or two spoken sentences; `chat` may use
 short lists. The provider is `platform_settings.assistant_provider` (Claude
 or Grok, set in the console or the app) unless a display pins its own in
-Settings → Voice → Assistant.
+Settings → Voice → Answers from.
 
 ## Apple app: `apple/`
 

@@ -83,7 +83,7 @@ Item {
 
     // ---- What to say.
 
-    readonly property var todaysEvents: Store.events.filter(e => !e.all_day && e.endMs > minuteMs && e.day === Store.today)
+    readonly property var todaysEvents: (Store.eventDays[0] || ({ events: [] })).events.filter(e => !e.all_day && e.endMs > minuteMs)
     readonly property var nextEvent: todaysEvents.length > 0 ? todaysEvents[0] : null
     readonly property var laterEvents: todaysEvents.slice(1, 3)
     readonly property var brief: Store.latestBrief
@@ -221,6 +221,7 @@ Item {
                     text: Qt.formatTime(ambient.now, "h:mm AP").split(" ")[0]
                     color: backdrop.ink
                     font.pixelSize: Theme.mini ? 104 : Theme.tall ? 150 : Theme.wide ? 200 : 168
+                    renderTypeQuality: Text.VeryHighRenderTypeQuality
                     font.weight: Font.Light
                     font.letterSpacing: Theme.mini ? -3 : -7
                     lineHeight: 0.92
@@ -228,7 +229,7 @@ Item {
                 Label {
                     Layout.alignment: Qt.AlignBottom
                     Layout.bottomMargin: Theme.mini ? 18 : 34
-                    text: Qt.formatTime(ambient.now, "AP")
+                    text: Qt.formatTime(ambient.now, "ap")
                     color: backdrop.inkMuted
                     font.pixelSize: Theme.mini ? Theme.fontMd : Theme.fontLg
                 }
@@ -246,14 +247,19 @@ Item {
                 color: backdrop.ink
                 font.pixelSize: Theme.mini ? Theme.fontMd : Theme.fontLg
                 font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
                 elide: Text.ElideRight
             }
             Label {
                 Layout.fillWidth: true
+                Layout.topMargin: 6
                 visible: text.length > 0 && !Theme.mini
                 text: ambient.thenLine
                 color: backdrop.inkMuted
                 font.pixelSize: Theme.fontMd - 2
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
                 elide: Text.ElideRight
             }
         }
@@ -283,7 +289,10 @@ Item {
                     color: modelData === "blocked" ? ambient.tone("#FFE7DF", ambient.nightFill, ambient.dusk) : ambient.cardFill
                     clip: true
                     Loader {
+                        // The margins are here, not in the cards: there, Qt 6.8 laid
+                        // the market rows out before them, as wide as the whole card.
                         anchors.fill: parent
+                        anchors.margins: card.modelData === "pulse" ? 0 : Theme.mini ? 16 : 22
                         sourceComponent: card.modelData === "brief" ? briefCard
                                        : card.modelData === "markets" ? marketsCard
                                        : card.modelData === "blocked" ? blockedCard
@@ -299,9 +308,8 @@ Item {
 
     component Kicker: Label {
         Layout.fillWidth: true
-        font.pixelSize: Theme.fontXs - (Theme.mini ? 2 : 1)
-        font.weight: Font.Bold
-        font.letterSpacing: 1.3
+        font.pixelSize: Theme.fontXs
+        font.weight: Font.DemiBold
         elide: Text.ElideRight
     }
     component Title: Label {
@@ -310,7 +318,7 @@ Item {
         font.pixelSize: Theme.mini ? Theme.fontSm + 1 : Theme.fontMd
         font.weight: Font.DemiBold
         wrapMode: Text.WordWrap
-        maximumLineCount: 2
+        maximumLineCount: 3
         elide: Text.ElideRight
     }
     component Body: Label {
@@ -328,11 +336,9 @@ Item {
     Component {
         id: briefCard
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.mini ? 16 : 22
             spacing: Theme.mini ? 4 : 8
             Kicker {
-                text: (ambient.brief.agentName + " · " + ambient.brief.whenLabel).toUpperCase()
+                text: ambient.brief.agentName + " · " + ambient.brief.whenLabel
                 color: ambient.tone(ambient.brief.agentColor || Theme.accent, ambient.cardMuted, ambient.inkNight)
             }
             Title { text: ambient.brief.title || "" }
@@ -343,34 +349,34 @@ Item {
     Component {
         id: marketsCard
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.mini ? 16 : 22
             spacing: Theme.mini ? 6 : 10
-            Kicker { text: qsTr("MARKETS"); color: ambient.tone(Theme.success, ambient.cardMuted, ambient.inkNight) }
+            Kicker { text: qsTr("Markets"); color: ambient.tone(Theme.success, ambient.cardMuted, ambient.inkNight) }
             Repeater {
                 model: ambient.tickers.slice(0, Theme.mini ? 3 : 4)
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
-                    spacing: 8
-                    Label { text: modelData.symbol; color: ambient.cardInk; font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd - 3; font.weight: Font.DemiBold; Layout.preferredWidth: Theme.mini ? 56 : 70 }
+                    spacing: Theme.tall ? 10 : 14
+                    Label { text: modelData.symbol; color: ambient.cardInk; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
                     Label {
                         Layout.fillWidth: true
                         visible: !Theme.mini
                         text: modelData.priceLabel
                         color: ambient.cardMuted
-                        font.pixelSize: Theme.fontMd - 3
+                        font.pixelSize: Theme.tall ? Theme.fontXs : Theme.fontSm
+                        font.features: ({ "tnum": 1 })
                         horizontalAlignment: Text.AlignRight
-                        elide: Text.ElideLeft
                     }
                     Label {
                         Layout.fillWidth: Theme.mini
-                        Layout.preferredWidth: Theme.mini ? -1 : 84
+                        // At least as wide as most of them, so the prices line up.
+                        Layout.preferredWidth: Theme.mini ? -1 : Math.max(implicitWidth, Theme.fontSm * 3.7)
                         horizontalAlignment: Text.AlignRight
                         text: modelData.pctLabel
                         color: ambient.tone(modelData.up ? "#1C7A4E" : "#B5432A", ambient.cardInk, ambient.inkNight)
-                        font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd - 3
+                        font.pixelSize: Theme.fontSm
                         font.weight: Font.DemiBold
+                        font.features: ({ "tnum": 1 })
                     }
                 }
             }
@@ -382,10 +388,8 @@ Item {
         id: blockedCard
         ColumnLayout {
             readonly property var project: ambient.blocked[0] || ({})
-            anchors.fill: parent
-            anchors.margins: Theme.mini ? 16 : 22
             spacing: Theme.mini ? 4 : 8
-            Kicker { text: qsTr("NEEDS YOU"); color: ambient.tone("#B23224", "#FF9B8A", ambient.inkNight) }
+            Kicker { text: qsTr("Needs you"); color: ambient.tone("#B23224", "#FF9B8A", ambient.inkNight) }
             Title {
                 text: ambient.blocked.length > 1 ? qsTr("%1 and %2 more are blocked").arg(project.name).arg(ambient.blocked.length - 1)
                                                  : qsTr("%1 is blocked").arg(project.name)
@@ -424,10 +428,10 @@ Item {
                 Layout.margins: Theme.mini ? 16 : 20
                 spacing: 4
                 Kicker {
-                    text: (Store.news.agentName || qsTr("Daily Pulse")).toUpperCase() + " · " + qsTr("%1 STORIES").arg(Store.news.itemCount || 0)
+                    text: (Store.news.agentName || qsTr("Daily Pulse")) + " · " + (Store.news.countLabel || "")
                     color: ambient.tone(ambient.hero.sectionColor || Theme.accent, ambient.cardMuted, ambient.inkNight)
                 }
-                Title { text: ambient.hero.headline || ""; maximumLineCount: parent.parent.picture ? 2 : 3 }
+                Title { text: ambient.hero.headline || ""; }
                 Body { visible: !parent.parent.picture; text: ambient.hero.takeaway || "" }
                 Item { Layout.fillHeight: true; visible: parent.parent.picture }
             }
@@ -437,19 +441,20 @@ Item {
     Component {
         id: laterCard
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.mini ? 16 : 22
-            spacing: Theme.mini ? 6 : 10
-            Kicker { text: qsTr("LATER TODAY"); color: ambient.tone(Theme.accent, ambient.cardMuted, ambient.inkNight) }
+            spacing: 6
+            Kicker { text: qsTr("Later today"); color: ambient.tone(Theme.accent, ambient.cardMuted, ambient.inkNight) }
             Repeater {
                 model: ambient.todaysEvents.slice(3, Theme.mini ? 5 : 7)
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
                     spacing: 10
-                    Rectangle { width: 4; Layout.preferredHeight: 22; radius: 2; color: modelData.color }
-                    Label { text: Qt.formatTime(new Date(modelData.startMs), "h:mm"); color: ambient.cardMuted; font.pixelSize: Theme.fontSm - 1; Layout.preferredWidth: 46 }
-                    Label { Layout.fillWidth: true; text: modelData.title; color: ambient.cardInk; font.pixelSize: Theme.fontSm - 1; font.weight: Font.Medium; elide: Text.ElideRight }
+                    // A long name takes a second line; what then has no room waits.
+                    opacity: y + height <= parent.height ? 1 : 0
+                    Rectangle { width: 4; Layout.preferredHeight: 22; Layout.alignment: Qt.AlignTop; radius: 2; color: modelData.color }
+                    Label { Layout.alignment: Qt.AlignTop; text: Qt.formatTime(new Date(modelData.startMs), "h:mm ap").split(" ")[0]; color: ambient.cardMuted; font.pixelSize: Theme.fontXs }
+                    Label { Layout.fillWidth: true; text: modelData.title; color: ambient.cardInk; font.pixelSize: Theme.fontSm - 1; font.weight: Font.Medium; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
                 }
             }
             Item { Layout.fillHeight: true }

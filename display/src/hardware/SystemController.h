@@ -26,7 +26,6 @@ class SystemController : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY availabilityChanged)
-    Q_PROPERTY(bool canManageWifi READ canManageWifi NOTIFY availabilityChanged)
     Q_PROPERTY(bool canReboot READ canReboot NOTIFY availabilityChanged)
     Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
     Q_PROPERTY(QString wifiSsid READ wifiSsid NOTIFY wifiChanged)
@@ -47,7 +46,6 @@ public:
     void start();
 
     bool wifiAvailable() const { return m_wifiAvailable; }
-    bool canManageWifi() const { return m_canManageWifi; }
     bool canReboot() const { return m_canReboot; }
     bool wifiEnabled() const { return m_wifiEnabled; }
     QString wifiSsid() const { return m_wifiSsid; }

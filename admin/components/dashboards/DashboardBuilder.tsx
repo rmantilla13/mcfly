@@ -33,6 +33,7 @@ import {
   type DashboardTemplate,
   type PartKind,
 } from "@/lib/dashboard-sources";
+import { sampleWidgets } from "@/lib/dashboard-samples";
 import { parseWidgets } from "@/lib/widgets";
 
 // The dashboard builder: pick a template, then for each part of the board
@@ -136,10 +137,10 @@ export function DashboardBuilder({
                 role="radio"
                 aria-checked={t.id === template}
                 onClick={() => pick(t)}
-                className="flex items-start gap-3 rounded-xl border bg-card px-3.5 py-3 text-left transition-colors hover:bg-accent/40 aria-checked:border-primary/50 aria-checked:bg-accent/60"
+                className="flex flex-col gap-3 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-accent/40 aria-checked:border-primary/50 aria-checked:bg-accent/60"
               >
-                <span className="mt-1 size-3 shrink-0 rounded-full" style={{ background: t.color }} aria-hidden="true" />
-                <span className="min-w-0">
+                <Thumbnail parts={t.parts} className="h-32 w-full max-sm:h-24" />
+                <span className="min-w-0 px-0.5">
                   <span className="block text-sm font-semibold">{t.label}</span>
                   <span className="block text-xs text-muted-foreground max-sm:hidden">{t.description}</span>
                 </span>
@@ -216,10 +217,10 @@ export function DashboardBuilder({
                   Add a part
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-72">
+              <DropdownMenuContent className="w-96 max-w-[calc(100vw-2rem)]">
                 {PART_KINDS.map((k) => (
-                  <DropdownMenuItem key={k.kind} onSelect={() => add(k.kind)} className="items-start py-1.5">
-                    <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ background: k.color }} aria-hidden="true" />
+                  <DropdownMenuItem key={k.kind} textValue={k.label} onSelect={() => add(k.kind)} className="gap-3 py-1.5 [&_svg:not([class*='size-'])]:size-[revert-layer]">
+                    <Thumbnail parts={[blankPart(k.kind)]} className="h-16 w-28 shrink-0" small />
                     <span className="flex flex-col">
                       <span className="font-medium">{k.label}</span>
                       <span className="text-xs text-muted-foreground">{k.description}</span>
@@ -263,6 +264,18 @@ export function DashboardBuilder({
         </section>
       </div>
     </div>
+  );
+}
+
+// What a board of these parts looks like, small: the board's own cards at
+// half their size or less, on made-up numbers.
+function Thumbnail({ parts, className, small = false }: { parts: DashboardPart[]; className: string; small?: boolean }) {
+  return (
+    <span className={`relative block overflow-hidden rounded-lg border bg-background **:animate-none! [&_ul.grid]:grid-cols-2! ${className}`} aria-hidden="true" inert>
+      <span className={`absolute top-0 left-0 block origin-top-left p-3 ${small ? "w-[300%] scale-[0.3333]" : "w-[200%] scale-50"}`}>
+        <DashboardBento widgets={parts.flatMap(sampleWidgets)} compact />
+      </span>
+    </span>
   );
 }
 

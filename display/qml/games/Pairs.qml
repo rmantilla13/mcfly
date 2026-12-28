@@ -274,7 +274,7 @@ Item {
     }
 
     readonly property string statusText: solo
-        ? (over ? qsTr("All found in %1 turns").arg(moves) : qsTr("%1 pairs to find").arg(pairsLeft))
+        ? (over ? qsTr("All found in %1 turns").arg(moves) : pairsLeft === 1 ? qsTr("1 pair to find") : qsTr("%1 pairs to find").arg(pairsLeft))
         : over ? (winner === "draw" ? qsTr("It's a draw")
                   : vsComputer ? (winner === "X" ? qsTr("You win!") : qsTr("McFly wins!"))
                   : qsTr("%1 wins!").arg(winner === "X" ? xName : oName))
@@ -316,13 +316,13 @@ Item {
             Repeater {
                 model: game.solo
                     ? [{ label: qsTr("Turns"), value: game.moves, color: Theme.textMuted },
-                       { label: qsTr("Best"), value: game.best[game.size] !== undefined ? game.best[game.size] : "–", color: Theme.textMuted }]
+                       { label: qsTr("Best"), value: game.best[game.size] !== undefined ? game.best[game.size] : qsTr("None"), color: Theme.textMuted }]
                     : [{ label: game.vsComputer ? qsTr("You") : game.xName, value: game.score.X, color: game.xColor },
                        { label: game.vsComputer ? qsTr("McFly") : game.oName, value: game.score.O, color: game.oColor }]
                 delegate: Rectangle {
                     required property var modelData
                     implicitWidth: Math.max(88, chip.implicitWidth + 32)
-                    implicitHeight: 64
+                    implicitHeight: Math.max(64, chip.implicitHeight + 8)
                     radius: Theme.radiusSm
                     color: Theme.surface
                     Column {
@@ -356,12 +356,13 @@ Item {
         x: game.width - game.sideWidth
         y: 0
         width: game.sideWidth
-        spacing: Math.max(4, Math.min(game.gap, (game.height - 64 * 2 - 60 * 3) / 4))
+        spacing: Math.max(4, Math.min(game.gap, (game.height - 64 * 5) / 4))
 
         Item {
             width: parent.width
-            height: 64
+            height: Math.max(64, words.implicitHeight)
             Label {
+                id: words
                 anchors.left: parent.left
                 anchors.right: restart.left
                 anchors.rightMargin: 12
@@ -370,7 +371,7 @@ Item {
                 color: game.statusColor
                 font.pixelSize: Theme.fontMd
                 font.weight: Font.DemiBold
-                elide: Text.ElideRight
+                wrapMode: Text.WordWrap
             }
             IconButton {
                 id: restart

@@ -159,7 +159,7 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// The iPhone's tabs, the display's first four; the rest sit behind More,
+    /// The iPhone's tabs, the feeds read most; the rest sit behind More,
     /// which makes five, as many as an iPhone's tab bar shows. Voice is also
     /// Home's Ask bar; Messages is also Home's card and a notification's tap.
     static let tabs: [Screen] = [.home, .briefs, .markets, .news]

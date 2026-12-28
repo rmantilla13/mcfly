@@ -3,128 +3,116 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import McFly
 
-// A board's statuses side by side, under one line that sums them up ("1 down
-// · 1 warning · 1 OK"): Store.boardLayout merges two or more status widgets
-// in a row into one of these. Each status is its dot, its name, its state in
-// its colour and a line of detail; one that needs a look breathes
-// (StatusDot) instead of blinking. A long run wraps: `perRow` statuses to a
-// row (boardLayout's, which made the strip a row taller for each).
+// A board's statuses in one tile (Store.boardLayout merges two or more in a
+// row). All is well: one quiet line. Something isn't: each status is its name
+// and a word in its colour, with what is wrong under the ones that need a
+// look; one that is down breathes (StatusDot). A long run wraps, `perRow` to a
+// row. A tap asks for all of them in full.
 //
-//   HealthStrip { statuses: indexes.map(i => widgets[i]); summary: cell.summary
-//                 stateColor: cell.stateColor; perRow: cell.perRow; running: boards.shown }
+//   HealthStrip { statuses: [widgets, the worst first]; summary: cell.summary
+//                 perRow: cell.perRow; running: boards.shown; onClicked: … }
 Rectangle {
     id: strip
     property var statuses: []
     property string summary: ""
-    property color stateColor: Theme.textMuted
     property int perRow: statuses.length
+    // Someone can see it: what is down breathes.
     property bool running: true
+    signal clicked()
 
-    readonly property int _columns: Math.max(1, Math.min(perRow, statuses.length))
-    readonly property int _rows: Math.max(1, Math.ceil(statuses.length / _columns))
-    // The detail line goes where a row is short (the 7" panel).
-    readonly property bool roomy: height / _rows >= 132
+    readonly property bool calm: statuses.every(s => s.state === "ok")
+    readonly property int pad: Math.max(16, Theme.spacing)
 
-    radius: Theme.radiusSm
-    color: Theme.surface
+    implicitHeight: (calm ? line.implicitHeight : grid.implicitHeight) + 2 * pad
+    radius: Theme.radius
+    color: tap.pressed ? Theme.surfaceAlt : Theme.surface
 
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: Theme.mini ? 14 : 18
-        spacing: Theme.mini ? 6 : 10
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
-            Rectangle { width: 10; height: 10; radius: 5; color: strip.stateColor }
-            Label {
-                text: qsTr("HEALTH")
-                color: Theme.textMuted
-                font.pixelSize: Theme.fontXs
-                font.weight: Font.DemiBold
-                font.letterSpacing: 1.2
-            }
-            Label {
-                Layout.fillWidth: true
-                text: strip.summary
-                color: Theme.textMuted
-                font.pixelSize: Theme.fontXs
-                elide: Text.ElideRight
-            }
+    RowLayout {
+        id: line
+        visible: strip.calm
+        anchors.left: parent.left
+        anchors.right: chevron.left
+        anchors.margins: strip.pad
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Theme.mini ? 10 : 16
+        Icon { name: "check"; size: Theme.mini ? 22 : 30; color: Theme.gain }
+        Label {
+            text: strip.summary
+            color: Theme.text
+            font.pixelSize: Theme.fontMd
+            font.weight: Font.DemiBold
         }
-
-        GridLayout {
+        SectionLabel {
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            columns: strip._columns
-            columnSpacing: 0
-            rowSpacing: Theme.mini ? 8 : 12
-            Repeater {
-                model: strip.statuses
-                delegate: RowLayout {
-                    id: status
-                    objectName: "healthStatus"
-                    required property var modelData
-                    required property int index
-                    readonly property bool needsLook: modelData.state === "warn" || modelData.state === "down"
-                    readonly property bool first: index % strip._columns === 0
+            Layout.leftMargin: 8
+            text: strip.calm ? strip.statuses.map(s => s.label).join(", ") : ""
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+        }
+    }
+
+    GridLayout {
+        id: grid
+        visible: !strip.calm
+        anchors.left: parent.left
+        anchors.right: chevron.left
+        anchors.margins: strip.pad
+        anchors.verticalCenter: parent.verticalCenter
+        columns: Math.max(1, Math.min(strip.perRow, strip.statuses.length))
+        columnSpacing: strip.pad
+        rowSpacing: strip.pad
+        Repeater {
+            model: strip.statuses
+            delegate: ColumnLayout {
+                id: status
+                objectName: "healthStatus"
+                required property var modelData
+                readonly property bool needsLook: modelData.state === "warn" || modelData.state === "down"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1 // equal shares
+                Layout.alignment: Qt.AlignTop
+                spacing: 4
+                RowLayout {
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 1
-                    // At the top, all of them: the first in a row has no
-                    // hairline to stretch it and would sit in the middle.
-                    Layout.alignment: Qt.AlignTop
-                    spacing: 0
-                    // A hairline between two statuses in a row.
-                    Rectangle {
-                        visible: !status.first
-                        Layout.preferredWidth: 1
-                        Layout.fillHeight: true
-                        Layout.rightMargin: Theme.mini ? 12 : 18
-                        color: Theme.divider
+                    spacing: Theme.mini ? 10 : 16
+                    StatusDot {
+                        visible: status.modelData.state === "down"
+                        size: Theme.mini ? 10 : 14
+                        color: Theme.danger
+                        breathing: true
+                        running: strip.running
                     }
-                    ColumnLayout {
+                    Label {
                         Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignTop
-                        spacing: 2
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 10
-                            StatusDot {
-                                size: 12
-                                color: status.modelData.stateColor || Theme.textMuted
-                                breathing: status.needsLook
-                                running: strip.running
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: status.modelData.label || ""
-                                color: Theme.text
-                                font.pixelSize: Theme.fontSm
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: status.modelData.stateLabel || ""
-                            color: status.modelData.stateColor || Theme.text
-                            font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideRight
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: strip.roomy && text.length > 0
-                            text: status.modelData.detail || ""
-                            color: Theme.textMuted
-                            font.pixelSize: Theme.fontXs
-                            elide: Text.ElideRight
-                        }
+                        text: status.modelData.label || ""
+                        color: status.needsLook ? Theme.text : Theme.textMuted
+                        font.pixelSize: Theme.mini ? Theme.fontSm : Theme.fontMd - 2
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.Wrap
                     }
-                    Item { Layout.preferredWidth: Theme.mini ? 12 : 18 }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: status.needsLook && status.modelData.detail ? qsTr("%1: %2").arg(status.modelData.stateLabel).arg(status.modelData.detail)
+                                                                      : status.modelData.stateLabel || ""
+                    color: status.modelData.state === "down" ? Theme.danger : status.modelData.state === "warn" ? Theme.warningInk : Theme.textMuted
+                    font.pixelSize: Theme.fontSm
+                    wrapMode: Text.Wrap
+                    maximumLineCount: Theme.tall ? 3 : 2 // narrower columns
+                    elide: Text.ElideRight
                 }
             }
         }
     }
+
+    Icon {
+        id: chevron
+        anchors.right: parent.right
+        anchors.rightMargin: strip.pad
+        anchors.verticalCenter: parent.verticalCenter
+        name: "right"
+        size: Theme.mini ? 18 : 22
+        color: Theme.textMuted
+    }
+    TapHandler { id: tap; onTapped: strip.clicked() }
 }

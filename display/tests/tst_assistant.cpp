@@ -356,14 +356,13 @@ private slots:
         startDemoAt(QTime(12, 0));
         QCOMPARE(rig->ai.suggestions(), (QStringList{"What's blocking Onyx?", "Why is TSLA up 4.0% today?",
                                                      "More on Google launches Gemini 4 Argon", "What did Grok just say?"}));
-        // 3:10 pm: the 3:30 meeting comes into the window (its title cut to
-        // fit a chip). A tenth of a second before the minute, so the store's
-        // minute tick comes at once.
+        // 3:10 pm: the 3:30 meeting comes into the window. A tenth of a second
+        // before the minute, so the store's minute tick comes at once.
         startDemoAt(QTime(15, 10, 59, 900));
         QCOMPARE(rig->ai.suggestions(), (QStringList{"What's blocking Onyx?", "Why is TSLA up 4.0% today?",
-                                                     "What do I need for Pulse review with the…?", "More on Google launches Gemini 4 Argon"}));
+                                                     "What do I need for Pulse review with the team?", "More on Google launches Gemini 4 Argon"}));
         for (const QString &s : rig->ai.suggestions())
-            QVERIFY2(s.size() <= 42, qPrintable(s));
+            QVERIFY2(s.size() <= 80, qPrintable(s));
 
         // And they move with the clock, not only with a sync: at 4:01 the meeting has gone.
         QSignalSpy changed(&rig->ai, &Assistant::suggestionsChanged);
@@ -399,9 +398,17 @@ private slots:
             QVERIFY(list.size() <= 4);
             QCOMPARE(QSet<QString>(list.cbegin(), list.cend()).size(), list.size());
             for (const QString &s : list)
-                QVERIFY2(s.size() <= 42, qPrintable(s));
+                QVERIFY2(s.size() <= 80, qPrintable(s));
         }
         QCOMPARE(rig->ai.suggestionsFor("ask"), rig->ai.suggestions());
+
+        // One asked in this conversation isn't offered again, until a new one.
+        rig->ai.ask(QStringLiteral("what's blocking onyx?"));
+        for (const QString &screen : {QStringLiteral("projects"), QString()})
+            QVERIFY(!rig->ai.suggestionsFor(screen).contains(QStringLiteral("What's blocking Onyx?")));
+        QCOMPARE(rig->ai.suggestions().first(), QStringLiteral("What's blocking Onyx?"));
+        rig->ai.reset();
+        QCOMPARE(rig->ai.suggestionsFor("projects").first(), QStringLiteral("What's blocking Onyx?"));
     }
 
     // A screen's own question follows what stands out even when the general
@@ -462,7 +469,7 @@ private slots:
                      && prep.contains("Daily Pulse pipeline is active; next: Push to McFly after each run.")
                      && prep.endsWith("From Grok's Morning briefing: The Pulse pipeline ran at 8:06 and found 11 sourced stories."),
                  qPrintable(prep));
-        // A chip's cut-short title still finds the event.
+        // A title cut short to fit a button still finds the event.
         QVERIFY(answer("What do I need for Pulse review with the…?").startsWith("Pulse review with the team is today"));
         const QString day = answer("Summarize my day");
         QVERIFY2(day.startsWith("2 more things on the calendar today; next is Pulse review with the team at ")

@@ -3,38 +3,26 @@
   "tiers": {
     "wide": {
       "navMode": "rail",
-      "navWidth": 124,
+      "navWidth": 144,
       "navHeight": 0,
-      "pageMargin": 40,
-      "gutter": 24,
-      "columns": 12,
+      "pageMargin": 56,
+      "spacing": 32,
       "paned": true,
+      "detail": "pane beside the list",
       "pictures": true,
-      "listWidth": 520,
-      "paneWidth": 440,
-      "heroHeight": 360,
-      "storyCardHeight": 280,
-      "quoteTileHeight": 168,
-      "projectCardHeight": 196,
-      "widgetRowHeight": 150,
+      "rowHeight": 100,
       "homeScrolls": false
     },
     "compact": {
       "navMode": "rail",
-      "navWidth": 100,
+      "navWidth": 120,
       "navHeight": 0,
-      "pageMargin": 24,
-      "gutter": 16,
-      "columns": 8,
+      "pageMargin": 40,
+      "spacing": 24,
       "paned": true,
+      "detail": "page over the list",
       "pictures": true,
-      "listWidth": 440,
-      "paneWidth": 380,
-      "heroHeight": 300,
-      "storyCardHeight": 250,
-      "quoteTileHeight": 168,
-      "projectCardHeight": 196,
-      "widgetRowHeight": 140,
+      "rowHeight": 88,
       "homeScrolls": false
     },
     "mini": {
@@ -42,35 +30,23 @@
       "navWidth": 0,
       "navHeight": 76,
       "pageMargin": 16,
-      "gutter": 12,
-      "columns": 4,
+      "spacing": 12,
       "paned": false,
+      "detail": "page over the list",
       "pictures": false,
-      "listWidth": 0,
-      "paneWidth": 0,
-      "heroHeight": 0,
-      "storyCardHeight": 88,
-      "quoteTileHeight": 112,
-      "projectCardHeight": 124,
-      "widgetRowHeight": 120,
+      "rowHeight": 68,
       "homeScrolls": false
     },
     "tall": {
       "navMode": "bar",
       "navWidth": 0,
       "navHeight": 84,
-      "pageMargin": 20,
-      "gutter": 16,
-      "columns": 4,
+      "pageMargin": 24,
+      "spacing": 20,
       "paned": false,
+      "detail": "page over the list",
       "pictures": true,
-      "listWidth": 0,
-      "paneWidth": 0,
-      "heroHeight": 240,
-      "storyCardHeight": 290,
-      "quoteTileHeight": 150,
-      "projectCardHeight": 170,
-      "widgetRowHeight": 140,
+      "rowHeight": 88,
       "homeScrolls": true
     }
   },
@@ -82,96 +58,86 @@
       "fontLg": 26,
       "fontXl": 36,
       "fontHuge": 64,
+      "fontClock": 104,
       "radius": 24,
       "radiusSm": 16,
+      "readWidth": 760,
       "touchTarget": 64
     },
     "m": {
-      "fontXs": 15,
-      "fontSm": 18,
-      "fontMd": 23,
-      "fontLg": 30,
-      "fontXl": 44,
+      "fontXs": 18,
+      "fontSm": 21,
+      "fontMd": 26,
+      "fontLg": 36,
+      "fontXl": 48,
       "fontHuge": 88,
+      "fontClock": 140,
       "radius": 28,
       "radiusSm": 18,
+      "readWidth": 760,
+      "touchTarget": 64
+    },
+    "mOnWide": {
+      "fontXs": 20,
+      "fontSm": 24,
+      "fontMd": 30,
+      "fontLg": 42,
+      "fontXl": 56,
+      "fontHuge": 112,
+      "fontClock": 196,
+      "radius": 28,
+      "radiusSm": 18,
+      "readWidth": 860,
       "touchTarget": 64
     }
   },
   "gridColumns": {
-    "stories": {
-      "wide": 4,
-      "compact": 3,
-      "mini": 2,
-      "tall": 2
-    },
-    "quotes": {
-      "wide": 3,
-      "compact": 2,
-      "mini": 3,
-      "tall": 2
-    },
-    "metrics": {
-      "wide": 4,
-      "compact": 3,
-      "mini": 2,
-      "tall": 2
-    },
-    "projects": {
-      "wide": 3,
-      "compact": 2,
-      "mini": 2,
-      "tall": 2
-    },
     "widgets": {
       "wide": 6,
       "compact": 4,
       "mini": 2,
       "tall": 2
     },
-    "days": {
-      "wide": 14,
-      "compact": 10,
-      "mini": 7,
-      "tall": 7
+    "more": {
+      "wide": 4,
+      "compact": 4,
+      "mini": 4,
+      "tall": 2
+    },
+    "games": {
+      "wide": 4,
+      "compact": 3,
+      "mini": 3,
+      "tall": 2
     }
   },
   "nav": {
     "order": [
       "home",
+      "calendar",
+      "messages",
+      "ask",
+      "more"
+    ],
+    "more": [
       "briefs",
       "markets",
       "news",
       "projects",
       "boards",
-      "calendar",
-      "games"
-    ],
-    "buttons": [
-      "ask",
+      "games",
       "settings",
       "sleep"
     ],
-    "rail": {
-      "buttonSize": {
-        "compact": 44,
-        "wide": 52
-      },
-      "buttonSlot": 64
-    },
-    "bar": {
-      "slot": 64,
-      "slotAt720": 50,
-      "slotAt800": 60,
-      "activeSlotMax": 136,
-      "buttonSize": 56,
-      "pillInset": 4
+    "badges": {
+      "home": "questions waiting",
+      "messages": "unread"
     }
   },
   "layers": [
     {
       "z": 0,
-      "what": "nav + pages, pushed details inside screens, AssistantPanel"
+      "what": "nav + pages, pushed pages inside screens, AssistantPanel"
     },
     {
       "z": "overlay",
@@ -179,11 +145,11 @@
     },
     {
       "z": 2,
-      "what": "on-screen keyboard"
+      "what": "question sheet and banner, on-screen keyboard"
     },
     {
       "z": 3,
-      "what": "toast (above the bar at bar tiers)"
+      "what": "toast and undo"
     },
     {
       "z": 4,
@@ -191,34 +157,35 @@
     },
     {
       "z": 5,
-      "what": "QuickAnswer (above the bar at bar tiers)"
+      "what": "QuickAnswer, reminder and message cards"
     },
     {
       "z": 6,
       "what": "sleep cover"
     }
   ],
-  "components": {
-    "new": [
-      "ScreenHeader",
-      "MasterDetail",
-      "ChipRow",
-      "EmptyState",
-      "QrPanel",
-      "SuggestionChips",
-      "Reveal",
-      "Ring",
-      "StatusDot",
-      "InsightLine",
-      "HealthStrip"
-    ],
-    "changed": [
-      "Theme",
-      "NavRail",
-      "Sparkline",
-      "StoryCard"
-    ]
-  },
+  "components": [
+    "ScreenHeader",
+    "ChipRow",
+    "SegmentedControl",
+    "RowList",
+    "ListRow",
+    "SectionLabel",
+    "MasterDetail",
+    "PushedPage",
+    "NoticeCard",
+    "NextCard",
+    "NeedsList",
+    "Glances",
+    "AskPill",
+    "HealthStrip",
+    "EmptyState",
+    "QrPanel",
+    "SuggestionChips",
+    "Reveal",
+    "Ring",
+    "StatusDot"
+  ],
   "motion": {
     "reveal": {
       "durationMs": 600,
@@ -234,57 +201,69 @@
     "gates": [
       "screen shown",
       "not idle",
-      "Settings → Animated tiles"
+      "Settings → Animated tiles and glows"
     ]
   },
   "screens": {
     "home": {
-      "wide": "moment ≤ 520 (clock, what stands out, up next tile with ring or bar, blocked, questions, ask) · day (ticker tape with lines, TODAY on a thread with now, TOMORROW)",
-      "compact": "same, tape without lines",
-      "mini": "same, no questions or ask bar",
-      "tall": "one feed: clock, what stands out, up next, blocked, ask, tape, the day on its thread, TOMORROW"
-    },
-    "markets": {
-      "wide": "breadth bar; quote grid 3 (line, price, low–high) | pane 440",
-      "compact": "breadth bar; quote grid 2 | pane 380",
-      "mini": "breadth in the subtitle; grid 3 × 112, no low–high → push",
-      "tall": "breadth bar; grid 2 × 150, featured mover large under it when 300 px are left → push"
-    },
-    "metrics": {
-      "wide": "grid 4, coloured by good, 'usually …', an edge on an anomaly",
-      "compact": "grid 3, same",
-      "mini": "grid 2, no 'usually'",
-      "tall": "grid 2"
-    },
-    "boards": {
-      "wide": "Store.boardLayout(board, 6): hero 2×2, health strip across (6 a row, wraps a row taller), charts 4×2",
-      "compact": "Store.boardLayout(board, 4): health 4 a row",
-      "mini": "Store.boardLayout(board, 2): no hero, charts 2×2, health 3 a row",
-      "tall": "Store.boardLayout(board, 2): as mini"
-    },
-    "projects": {
-      "wide": "cards 3 with a ring | pane 460: gradient header, ring 132, updates thread",
-      "compact": "cards 2 | pane 400, ring 108",
-      "mini": "cards 2 × 124, ring 50 → push, ring 84",
-      "tall": "cards 2 × 170, one line of summary → push"
-    },
-    "briefs": {
-      "wide": "list 520, outline glides to the pick, a dot on the last hour's | reader: the body's blocks in order, points on dots",
-      "compact": "list 440 | reader, same",
-      "mini": "one-line rows → push reader",
-      "tall": "rows → push reader"
-    },
-    "news": {
-      "wide": "hero 360, picture drifting (Ken Burns); sections settle in one after another",
-      "compact": "hero 300, same",
-      "mini": "lead row, no picture, no drift",
-      "tall": "hero 240, same as wide"
+      "compact": "clock, needs you, ask | next on the gradient tile, the rest as rows; three glances along the bottom",
+      "wide": "as compact",
+      "mini": "as compact, no ask or glances",
+      "tall": "one column, no ask, scrolls"
     },
     "calendar": {
-      "wide": "day tile 420: now line glides down on each minute",
-      "compact": "day tile 360, same",
-      "mini": "agenda only",
-      "tall": "tile 230 (two rows), no day view"
+      "compact": "the day as a list or hours; seven day buttons and Later",
+      "wide": "as compact",
+      "mini": "as compact",
+      "tall": "as compact"
+    },
+    "messages": {
+      "compact": "thread and box | who is writing, quick messages",
+      "wide": "as compact",
+      "mini": "a row each for names and quick messages",
+      "tall": "both under the thread"
+    },
+    "ask": {
+      "compact": "questions in 2 columns, large mic, field",
+      "wide": "as compact",
+      "mini": "mic beside the field",
+      "tall": "questions in 1 column"
+    },
+    "briefs": {
+      "wide": "list 520, the one read marked | reader: the body's blocks in order, points on dots",
+      "compact": "latest on a surface, five lines; earlier ones as rows by day → push reader",
+      "mini": "same as compact",
+      "tall": "same as compact"
+    },
+    "news": {
+      "wide": "lead: 16:9 picture beside its words; others as rows under their section → push story; reports a page away",
+      "compact": "same as wide",
+      "mini": "same, no pictures",
+      "tall": "same, pictures over the words"
+    },
+    "markets": {
+      "compact": "chips; what the holdings are worth; a row per symbol → page",
+      "wide": "rows | the symbol",
+      "mini": "rows without lines → page",
+      "tall": "rows → page"
+    },
+    "projects": {
+      "compact": "chips; a row per project → page",
+      "wide": "rows | the project",
+      "mini": "as compact",
+      "tall": "as compact"
+    },
+    "boards": {
+      "compact": "Store.boardLayout(board, 4)",
+      "wide": "Store.boardLayout(board, 6)",
+      "mini": "Store.boardLayout(board, 2), no hero",
+      "tall": "as mini"
+    },
+    "settings": {
+      "compact": "sheet 960, six tabs",
+      "wide": "sheet 1200",
+      "mini": "whole window",
+      "tall": "whole window"
     }
   }
 }

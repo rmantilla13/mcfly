@@ -10,7 +10,7 @@ import McFly.Core
 // follow-up, no wake word needed, so one question can turn into a
 // conversation. Silence, or "thanks" / "that's all", ends it. With
 // follow-ups off it gets out of the way 6 s after it finishes speaking.
-// Tapping outside dismisses it and stops the speech; tapping the orb while
+// Tapping outside dismisses it and stops the speech; tapping the card while
 // McFly talks cuts in and listens.
 Item {
     id: quick
@@ -28,7 +28,7 @@ Item {
     // word. Main.qml leaves the service's `wake` for it alone.
     property bool followingUp: false
     // Answers so far in this conversation, and the exchange before the
-    // current one, shown above it so a follow-up reads in context.
+    // current one (what a follow-up is about; the chat has them all).
     property int turns: 0
     property int maxTurns: 6
     property string earlierQuestion: ""
@@ -77,7 +77,7 @@ Item {
         dropPendingAnswer()
     }
     // Listen again, without the wake word: after an answer has been read out,
-    // or when the orb is tapped (which also cuts a reply short).
+    // or when the card is tapped (which also cuts a reply short).
     function followUp() {
         if (!Voice.available || !Voice.canTranscribe || turns >= maxTurns)
             return false
@@ -286,11 +286,21 @@ Item {
                                     : phase === "thinking" || phase === "answering" ? "thinking"
                                     : Voice.state === "speaking" ? "speaking" : "idle"
     readonly property string stateLabel: phase === "listening" ? (Voice.state === "transcribing" ? qsTr("Thinking…") : qsTr("Listening…"))
-                                       : phase === "thinking" ? qsTr("Thinking…")
-                                       : phase !== "done" || followUpTimer.running ? ""
-                                       : Voice.state === "speaking" ? qsTr("Speaking · tap to cut in")
-                                       : Voice.canTranscribe && turns < maxTurns ? qsTr("Tap to ask more")
-                                       : ""
+                                       : phase === "thinking" ? qsTr("Thinking…") : ""
+    // What a tap on the card does now, said beside its buttons.
+    readonly property string tapHint: phase !== "done" || followUpTimer.running || !Voice.canTranscribe || turns >= maxTurns ? ""
+                                    : Voice.state === "speaking" ? qsTr("Tap this card to cut in") : qsTr("Tap this card to ask more")
+
+    // Two sizes of words. The large ones: what is heard, then the answer. The
+    // quiet line over them: the state, then the question the answer is to.
+    readonly property bool answered: phase === "answering" || phase === "done"
+    readonly property string heard: question || Voice.transcript
+    readonly property string words: answered ? AI.replyText
+                                  : phase === "missed" ? qsTr("Sorry, I didn't catch that")
+                                  : heard ? quoted(heard)
+                                  : phase !== "listening" || Voice.state === "transcribing" ? ""
+                                  : followingUp ? qsTr("Anything else? Or say “thanks”")
+                                  : qsTr("Ask about the markets, the news or your day")
 
     // Shade toward the card so it reads over busy photos; taps here dismiss.
     Rectangle {
@@ -307,8 +317,8 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: (Theme.mini ? 20 : Theme.compact ? 32 : 48) + Theme.navHeight
-        width: Math.min(parent.width - 2 * Theme.pageMargin, Theme.wide ? 880 : Theme.tall ? 680 : 760)
-        height: Math.max(body.implicitHeight, orbHolder.height - 24) + 2 * pad
+        width: Math.min(parent.width - 2 * Theme.pageMargin, Theme.wide ? 960 : 820)
+        height: Math.max(body.implicitHeight, orbHolder.height - 16) + 2 * pad
         readonly property int pad: Theme.mini ? 18 : Theme.compact ? 24 : 32
         Behavior on height { NumberAnimation { duration: Theme.smooth; easing.type: Easing.OutCubic } }
 
@@ -331,8 +341,12 @@ Item {
         Rectangle {
             id: card
             anchors.fill: parent
-            radius: 36
-            color: Theme.surface
+            // The face every notice has (NoticeCard).
+            radius: 32
+            color: Theme.dark ? Theme.surfaceAlt : Theme.surface
+            border.width: Theme.dark ? 1 : 0
+            border.color: Theme.divider
+            readonly property color quiet: Theme.dark ? Theme.sunken : Theme.surfaceAlt
 
             // Taps on the card itself don't dismiss it. Once there's an
             // answer they ask a follow-up, cutting McFly short if it's still
@@ -374,96 +388,68 @@ Item {
             ColumnLayout {
                 id: body
                 anchors.left: orbHolder.right
-                anchors.leftMargin: 18
+                anchors.leftMargin: 24
                 anchors.right: parent.right
                 anchors.rightMargin: cardArea.pad
-                // Centred on the orb while short; grows downward from there.
-                y: cardArea.pad + Math.max(0, (orbHolder.height - 24 - implicitHeight) / 2)
-                spacing: 10
+                y: cardArea.pad
+                spacing: 8
 
                 Label {
+                    objectName: "quickQuiet"
                     Layout.fillWidth: true
-                    Layout.rightMargin: corner.width // clear of the buttons
                     visible: text.length > 0
-                    text: quick.stateLabel.toUpperCase()
-                    color: Theme.textMuted
-                    font.pixelSize: Theme.fontXs
-                    font.weight: Font.DemiBold
-                    font.letterSpacing: 1.2
-                }
-
-                // The exchange before this one, so a follow-up reads in context.
-                Label {
-                    Layout.fillWidth: true
-                    Layout.rightMargin: corner.width
-                    visible: quick.followingUp && quick.earlierQuestion.length > 0
-                    text: quick.quoted(quick.earlierQuestion) + "  " + quick.earlierAnswer
+                    text: quick.answered ? quick.quoted(quick.question) : quick.stateLabel
+                    textFormat: Text.PlainText
                     color: Theme.textMuted
                     font.pixelSize: Theme.fontSm
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: Theme.mini ? 1 : 2
-                    elide: Text.ElideRight
+                    wrapMode: Text.Wrap
                 }
-
-                // What was heard: the live transcript, then the question.
                 Label {
+                    objectName: "quickWords"
                     Layout.fillWidth: true
-                    Layout.rightMargin: corner.width
                     visible: text.length > 0
-                    text: quick.phase === "missed" ? qsTr("Sorry, I didn't catch that")
-                        : quick.question ? quick.quoted(quick.question)
-                        : Voice.transcript ? quick.quoted(Voice.transcript)
-                        : Voice.state === "listening" ? (quick.followingUp ? qsTr("Anything else? Or say “thanks”")
-                                                                           : qsTr("Ask about the markets, the news, your briefs…"))
-                        : ""
-                    color: quick.question || quick.phase === "missed" || Voice.transcript ? Theme.text : Theme.textMuted
-                    font.pixelSize: quick.question ? Theme.fontMd : Theme.fontLg
-                    font.weight: quick.phase === "missed" ? Font.Medium : Font.Normal
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: Theme.mini ? 2 : 3
-                    elide: Text.ElideRight
-                }
-
-                // The answer, as it streams.
-                Label {
-                    id: answer
-                    Layout.fillWidth: true
-                    visible: quick.phase === "answering" || quick.phase === "done"
-                    text: AI.replyText
-                    color: Theme.text
-                    font.pixelSize: Theme.compact ? Theme.fontLg - 2 : Theme.fontLg
+                    text: quick.words
+                    textFormat: Text.PlainText
+                    color: quick.phase === "listening" && !quick.heard ? Theme.textMuted : Theme.text
+                    font.pixelSize: text.length > 260 ? Theme.fontMd : text.length > 140 ? Math.round((Theme.fontMd + Theme.fontLg) / 2) : Theme.fontLg
                     font.weight: Font.Medium
                     lineHeight: 1.12
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: Theme.mini ? 4 : 6
+                    wrapMode: Text.Wrap
+                    // A longer answer is whole in the chat, one tap away.
+                    maximumLineCount: Theme.mini ? 6 : 8
                     elide: Text.ElideRight
                 }
-            }
 
-            // Top right: back to the full chat, and close.
-            Row {
-                id: corner
-                anchors.top: parent.top
-                anchors.right: parent.right
-                anchors.margins: 16
-                spacing: 10
-                PillButton {
-                    visible: quick.phase === "answering" || quick.phase === "done"
-                    text: qsTr("Open chat")
-                    fill: Theme.accentSoft
-                    ink: Theme.accent
-                    implicitHeight: 48
-                    implicitWidth: contentItem.implicitWidth + 44
-                    onClicked: quick.openChat()
-                }
-                IconButton {
-                    width: 48
-                    height: 48
-                    icon: "close"
-                    iconSize: 20
-                    fill: Theme.surfaceAlt
-                    ink: Theme.textMuted
-                    onClicked: quick.dismiss(true)
+                RowLayout {
+                    objectName: "quickButtons"
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                    spacing: 12
+                    PillButton {
+                        objectName: "quickOpenChat"
+                        visible: quick.answered
+                        text: qsTr("Open chat")
+                        fill: card.quiet
+                        ink: Theme.text
+                        onClicked: quick.openChat()
+                    }
+                    PillButton {
+                        objectName: "quickStop"
+                        // Nothing left to stop once it has been said.
+                        text: quick.phase === "missed" || (quick.phase === "done" && !quick.awaitingSpeech && Voice.state !== "speaking")
+                              ? qsTr("Close") : qsTr("Stop")
+                        fill: card.quiet
+                        ink: Theme.text
+                        onClicked: quick.dismiss(true)
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 8
+                        text: quick.tapHint
+                        color: Theme.textMuted
+                        font.pixelSize: Theme.fontSm
+                        wrapMode: Text.WordWrap
+                    }
                 }
             }
         }

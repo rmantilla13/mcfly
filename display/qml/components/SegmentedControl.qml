@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import McFly
 
-// Pill switch like Day | Week | Month. The thumb is a lens (Lens, "active")
-// gliding along the sunken track, the chosen label in Glass.ink.
+// Pill switch like List | Hours. The thumb is a lens (Lens, "active") gliding
+// along the sunken track, the chosen label in Glass.ink. A tap only asks: bind
+// `currentIndex` to what `selected` changes, and it follows.
 Rectangle {
     id: seg
     property var options: []
@@ -11,7 +12,7 @@ Rectangle {
     signal selected(int index)
 
     implicitWidth: row.implicitWidth + 12
-    implicitHeight: 60
+    implicitHeight: Theme.touchTarget
     radius: height / 2
     color: Theme.sunken
 
@@ -48,7 +49,7 @@ Rectangle {
                     font.weight: Font.Medium
                     color: index === seg.currentIndex ? Glass.ink : Theme.text
                 }
-                TapHandler { onTapped: { seg.currentIndex = index; seg.selected(index) } }
+                TapHandler { onTapped: seg.selected(index) }
             }
         }
     }
