@@ -36,14 +36,20 @@ if [ "${1:-}" = device ] && [ "${2:-}" = wifi ] && [ "${3:-}" = connect ]; then
         esac
     done
 fi
+case "$*" in
+    "-t -f TYPE,STATE device status") cat "$MCFLY_DEVICES" ;;
+    "-t -f UUID,TYPE,TIMESTAMP,AUTOCONNECT connection show") cat "$MCFLY_SAVED" ;;
+    "connection up uuid "*) [ "$4" != "${MCFLY_UNREACHABLE:-}" ] || exit 4 ;;
+esac
 exit 0
 EOF
+printf '#!/bin/sh\n[ -z "${MCFLY_SLEEP_DEVICES:-}" ] || cp "$MCFLY_SLEEP_DEVICES" "$MCFLY_DEVICES"\n' > "$tmp/sleep"
 cat > "$tmp/systemctl" << 'EOF'
 #!/bin/sh
 printf 'systemctl %s\n' "$*" >> "$MCFLY_LOG"
 exit 0
 EOF
-chmod 755 "$tmp/nmcli" "$tmp/systemctl"
+chmod 755 "$tmp/nmcli" "$tmp/systemctl" "$tmp/sleep"
 
 export PATH="$tmp:$PATH"
 export MCFLY_LOG="$log"
@@ -103,6 +109,29 @@ grep -q "ARG $payload" "$log" || fail "shell-looking SSID was not passed literal
 "$helper" wifi-connect 'Home' saved
 grep -q 'ARG connection' "$log" || fail "saved network did not bring the profile up"
 grep -q 'ARG Home' "$log" || fail "saved SSID missing"
+
+# wifi-recover: joins the last network that worked, and only when Wi-Fi is on,
+# was left disconnected, and no cable is in.
+export MCFLY_DEVICES="$tmp/devices" MCFLY_SAVED="$tmp/saved"
+recover() { # <what it is> <the networks it should try, in order> <device lines...>
+    local what=$1 want=$2; shift 2
+    printf '%s\n' "$@" > "$MCFLY_DEVICES"
+    : > "$log"
+    "$helper" wifi-recover >/dev/null || fail "wifi-recover failed: $what"
+    [ "$(sed -n 's/^--wait 25 connection up uuid //p' "$log" | xargs)" = "$want" ] || fail "wifi-recover: $what"
+}
+printf '%s\n' old:802-11-wireless:100:yes last:802-11-wireless:300:yes never:802-11-wireless:0:yes \
+    manual:802-11-wireless:400:no cable:802-3-ethernet:500:yes > "$MCFLY_SAVED"
+recover "left disconnected" "last" wifi:disconnected ethernet:unavailable loopback:unmanaged
+recover "connected" "" wifi:connected ethernet:unavailable
+recover "already connecting" "" "wifi:connecting (configuring)"
+recover "switched off" "" wifi:unavailable
+recover "a cable is in" "" wifi:disconnected ethernet:connected
+MCFLY_UNREACHABLE=last recover "the last network is out of reach" "last old" wifi:disconnected
+echo wifi:connected > "$tmp/back"
+MCFLY_SLEEP_DEVICES="$tmp/back" recover "back by itself" "" wifi:disconnected
+: > "$MCFLY_SAVED"
+recover "nothing saved" "" wifi:disconnected
 
 : > "$log"
 "$helper" reboot

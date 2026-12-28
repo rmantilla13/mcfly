@@ -42,6 +42,8 @@ fi
 step() { printf '\n==> %s\n' "$1"; }
 
 step "Stopping McFly"
+sudo systemctl disable --now mcfly-wifi.timer 2>/dev/null || true
+sudo rm -f /etc/systemd/system/mcfly-wifi.timer /etc/systemd/system/mcfly-wifi.service
 for unit in mcfly-display mcfly-bootscreen mcfly-voice mcfly-preview; do
     sudo systemctl disable --now "$unit" 2>/dev/null || true
     sudo systemctl unmask "$unit" 2>/dev/null || true

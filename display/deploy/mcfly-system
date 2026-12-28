@@ -7,6 +7,7 @@
 #   mcfly-system wifi-scan
 #   mcfly-system wifi-connect <ssid> psk|saved|open     (psk reads the password on stdin)
 #   mcfly-system wifi-radio on|off
+#   mcfly-system wifi-recover            (run by mcfly-wifi.timer)
 #   mcfly-system reboot
 #
 # Arguments are passed to nmcli as themselves. They are never handed to a shell.
@@ -84,6 +85,30 @@ case "$cmd" in
             on|off) nmcli radio wifi "$1" ;;
             *) die "need on or off" ;;
         esac
+        ;;
+    wifi-recover)
+        [ "$#" -eq 0 ] || die "wifi-recover takes no arguments"
+        # One failed login makes NetworkManager ask for a new password. Nobody
+        # answers on a wall display, and it then never joins that network again
+        # by itself (the "no-secrets" autoconnect block). Joining by hand does.
+        # Only "disconnected" counts: "unavailable" is Wi-Fi switched off.
+        stranded() {
+            nmcli -t -f TYPE,STATE device status | awk -F: '
+                $1 == "wifi" && $2 == "disconnected" { down = 1 }
+                $1 == "ethernet" && $2 == "connected" { wired = 1 }
+                END { exit !(down && !wired) }'
+        }
+        stranded || exit 0
+        # NetworkManager's own retry takes a few seconds; let it go first.
+        sleep 20
+        stranded || exit 0
+        # Saved networks that have worked before, the latest first.
+        for uuid in $(nmcli -t -f UUID,TYPE,TIMESTAMP,AUTOCONNECT connection show \
+            | awk -F: '$2 == "802-11-wireless" && $3 > 0 && $4 == "yes" { print $3, $1 }' \
+            | sort -rn | cut -d' ' -f2); do
+            echo "Wi-Fi was left disconnected; joining $uuid"
+            if nmcli --wait 25 connection up uuid "$uuid"; then exit 0; fi
+        done
         ;;
     reboot)
         [ "$#" -eq 0 ] || die "reboot takes no arguments"

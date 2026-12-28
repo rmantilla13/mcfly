@@ -380,6 +380,9 @@ sudo install -D -m 755 "$repo/display/deploy/boot/mcfly-stop-bootscreen" /usr/lo
 sudo install -D -m 644 "$repo/display/deploy/boot/boot.mp4" /usr/local/share/mcfly/boot.mp4
 sudo install -D -m 644 "$repo/display/deploy/mcfly-bootscreen.service" /etc/systemd/system/mcfly-bootscreen.service
 
+step "Installing the Wi-Fi reconnect"
+sudo install -m 644 "$repo/display/deploy/mcfly-wifi.service" "$repo/display/deploy/mcfly-wifi.timer" /etc/systemd/system/
+
 step "Installing the kiosk service"
 sed -e "s/@USER@/$user/g" -e "s/@UID@/$uid/g" "$repo/display/deploy/mcfly-display.service" \
     | sudo tee /etc/systemd/system/mcfly-display.service >/dev/null
@@ -408,6 +411,7 @@ NAutoVTs=0
 ReserveVT=0
 EOF
 sudo systemctl daemon-reload
+sudo systemctl enable --now mcfly-wifi.timer
 # kiosk-boot-begin
 if systemctl is-enabled --quiet mcfly-preview 2>/dev/null; then
     echo "Preview mode is on, so the kiosk stays off (./display/deploy/preview.sh off switches back)"

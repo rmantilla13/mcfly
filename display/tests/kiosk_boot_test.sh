@@ -94,6 +94,11 @@ grep -Fq 'UseDNS no' "$install" || fail "install script dropped UseDNS no"
 grep -Fq 'chmod 644 /etc/ssh/sshd_config.d/mcfly.conf' "$install" || fail "sshd drop-in is not mode 644"
 grep -Fq 'systemctl reload ssh' "$install" || fail "install script does not reload ssh"
 grep -Fq 'wifi.powersave = 2' "$install" || fail "install script dropped Wi-Fi power save"
+# Wi-Fi comes back by itself: the timer is installed, started and removed.
+grep -Fq 'deploy/mcfly-wifi.timer" /etc/systemd/system/' "$install" || fail "install script does not install the Wi-Fi reconnect"
+grep -Fxq 'sudo systemctl enable --now mcfly-wifi.timer' "$install" || fail "install script does not start the Wi-Fi reconnect"
+grep -Fq 'disable --now mcfly-wifi.timer' "$root/display/deploy/uninstall-pi.sh" || fail "uninstall script leaves the Wi-Fi reconnect"
+grep -Fxq 'ExecStart=/usr/local/libexec/mcfly-system wifi-recover' "$root/display/deploy/mcfly-wifi.service" || fail "the Wi-Fi reconnect does not run the helper"
 
 grep -q 'Conflicts=mcfly-display.service' "$preview_unit" || fail "preview no longer conflicts with the kiosk"
 grep -q 'disable --now mcfly-display' "$preview" || fail "preview on does not stop the kiosk"
