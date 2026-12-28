@@ -308,10 +308,11 @@ target_include_directories(tst_settings PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_compile_options(tst_settings PRIVATE ${MCFLY_WARNINGS})
 target_compile_definitions(tst_settings PRIVATE MCFLY_TEST_QML_DIR="${CMAKE_CURRENT_BINARY_DIR}/qml-settings")
 target_link_libraries(tst_settings PRIVATE mcfly-core mcfly-qr Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+file(GLOB previews CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/resources/previews/*.jpg)
 qt_add_resources(tst_settings "demo_data_settings"
     PREFIX /McFly
     BASE ${PROJECT_SOURCE_DIR}
-    FILES ${PROJECT_SOURCE_DIR}/resources/demo/feed.json)
+    FILES ${PROJECT_SOURCE_DIR}/resources/demo/feed.json ${previews})
 qt_add_shaders(tst_settings "settings_shaders"
     PREFIX /McFly
     BASE ${PROJECT_SOURCE_DIR}

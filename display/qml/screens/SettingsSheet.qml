@@ -172,24 +172,24 @@ Popup {
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.35) }
 
     // ---- The choices: a row shows the name of the one in use, its page all.
-    readonly property var homes: [{ id: "today", label: qsTr("Today"), detail: qsTr("What's next, then the day") },
-                                  { id: "bento", label: qsTr("Bento"), detail: qsTr("Tiles for briefs, markets and news") },
-                                  { id: "assistant", label: qsTr("Assistant"), detail: qsTr("McFly sums up the day first") }]
-    readonly property var savers: [{ id: "ambient", label: qsTr("Ambient"), detail: qsTr("The clock, what's next and cards") },
-                                   { id: "headlines", label: qsTr("Headlines"), detail: qsTr("Stories, one at a time") },
-                                   { id: "clock", label: qsTr("Clock"), detail: qsTr("The time, the brief and the markets") },
-                                   { id: "poster", label: qsTr("Poster"), detail: qsTr("A huge clock and what's next") },
-                                   { id: "split", label: qsTr("Split"), detail: qsTr("The clock beside one card") },
-                                   { id: "dayline", label: qsTr("Day line"), detail: qsTr("Today as a ribbon") },
-                                   { id: "bento", label: qsTr("Bento"), detail: qsTr("Everything, in tiles") },
-                                   { id: "dial", label: qsTr("Dial"), detail: qsTr("The next twelve hours round the clock") },
-                                   { id: "ticker", label: qsTr("Ticker"), detail: qsTr("The clock over rolling markets") }]
-    readonly property var backdrops: [{ id: "mesh", label: qsTr("Mesh"), detail: qsTr("Soft colors, drifting") },
-                                      { id: "arc", label: qsTr("Arc"), detail: qsTr("Northern lights across the sky") },
-                                      { id: "ribbons", label: qsTr("Ribbons"), detail: qsTr("Thin curtains of light") },
-                                      { id: "dawn", label: qsTr("Dawn"), detail: qsTr("A glow on the horizon") },
-                                      { id: "silk", label: qsTr("Silk"), detail: qsTr("Folds of satin") },
-                                      { id: "pillars", label: qsTr("Pillars"), detail: qsTr("Rays from the ground") }]
+    readonly property var homes: [{ id: "today", label: qsTr("Today") },
+                                  { id: "bento", label: qsTr("Bento") },
+                                  { id: "assistant", label: qsTr("Assistant") }]
+    readonly property var savers: [{ id: "ambient", label: qsTr("Ambient") },
+                                   { id: "headlines", label: qsTr("Headlines") },
+                                   { id: "clock", label: qsTr("Clock") },
+                                   { id: "poster", label: qsTr("Poster") },
+                                   { id: "split", label: qsTr("Split") },
+                                   { id: "dayline", label: qsTr("Day line") },
+                                   { id: "bento", label: qsTr("Bento") },
+                                   { id: "dial", label: qsTr("Dial") },
+                                   { id: "ticker", label: qsTr("Ticker") }]
+    readonly property var backdrops: [{ id: "mesh", label: qsTr("Mesh") },
+                                      { id: "arc", label: qsTr("Arc") },
+                                      { id: "ribbons", label: qsTr("Ribbons") },
+                                      { id: "dawn", label: qsTr("Dawn") },
+                                      { id: "silk", label: qsTr("Silk") },
+                                      { id: "pillars", label: qsTr("Pillars") }]
     // What falls over the backdrop: by the season where the display is
     // (DisplayController::weatherFor), or one all year.
     readonly property var weathers: [{ id: "off", label: qsTr("Off") }, { id: "season", label: qsTr("By the season") },
@@ -308,6 +308,88 @@ Popup {
                     detail: modelData.detail || ""
                     onClicked: pick.picked(modelData.id)
                     Icon { visible: parent.parent !== null; opacity: inUse ? 1 : 0; name: "check"; size: Theme.mini ? 24 : 30; strokeWidth: 2.5; color: Theme.accent }
+                }
+            }
+        }
+    }
+
+    // The same for a look: pictures of each, to pick by eye. They are drawn by the
+    // display itself from the demo data (scripts/previews.sh), light and dark.
+    component LookPage: SheetPage {
+        id: looks
+        property string kind: ""
+        property var options: []
+        property var current
+        signal picked(var id)
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 3
+            columnSpacing: Theme.mini ? 0 : 8
+            rowSpacing: Theme.mini ? 8 : 14
+            Repeater {
+                model: looks.options
+                delegate: Item {
+                    id: look
+                    required property var modelData
+                    readonly property bool inUse: looks.current === modelData.id
+                    // "By the season" is all four.
+                    readonly property var pictures: modelData.id === "season" ? ["snow", "petals", "fireflies", "leaves"] : [modelData.id]
+                    objectName: "choice-" + modelData.id
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.alignment: Qt.AlignTop
+                    implicitHeight: name.y + name.height
+                    scale: tap.pressed ? 0.97 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.quick } }
+                    Grid {
+                        id: shot
+                        x: 6 // room for the rounding and the ring
+                        y: 6
+                        width: parent.width - 12
+                        height: Math.round(width * 10 / 16)
+                        columns: look.pictures.length > 1 ? 2 : 1
+                        Repeater {
+                            model: look.pictures
+                            delegate: Image {
+                                required property string modelData
+                                objectName: "picture"
+                                width: shot.width / shot.columns
+                                height: shot.height / shot.columns
+                                source: "qrc:/McFly/resources/previews/%1-%2-%3.jpg".arg(looks.kind).arg(modelData).arg(Theme.dark ? "dark" : "light")
+                                asynchronous: true
+                            }
+                        }
+                    }
+                    // Rounds the picture's corners in the sheet's own colour, without a layer each.
+                    Rectangle {
+                        anchors.fill: shot
+                        anchors.margins: -border.width
+                        color: "transparent"
+                        radius: 12 + border.width
+                        border.width: 6
+                        border.color: Theme.surface
+                    }
+                    Rectangle {
+                        anchors.fill: shot
+                        anchors.margins: look.inUse ? -4 : 0
+                        color: "transparent"
+                        radius: look.inUse ? 16 : 12
+                        border.width: look.inUse ? 3 : 1
+                        border.color: look.inUse ? Theme.accent : Theme.divider
+                    }
+                    Label {
+                        id: name
+                        anchors.top: shot.bottom
+                        anchors.topMargin: Theme.mini ? 6 : 10
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: look.modelData.label
+                        color: look.inUse ? Theme.accent : Theme.text
+                        font.pixelSize: Theme.mini ? Theme.fontXs : Theme.fontSm
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.WordWrap
+                    }
+                    TapHandler { id: tap; onTapped: looks.picked(look.modelData.id) }
                 }
             }
         }
@@ -473,15 +555,16 @@ Popup {
             }
         }
     }
-    Component { id: homePage; PickPage { title: qsTr("Home screen"); options: sheet.homes; current: Device.homeLayout; onPicked: id => Device.homeLayout = id } }
-    Component { id: saverPage; PickPage { title: qsTr("Screen saver"); options: sheet.savers; current: Device.screensaver; onPicked: id => Device.screensaver = id } }
+    Component { id: homePage; LookPage { kind: "home"; title: qsTr("Home screen"); options: sheet.homes; current: Device.homeLayout; onPicked: id => Device.homeLayout = id } }
+    Component { id: saverPage; LookPage { kind: "saver"; title: qsTr("Screen saver"); options: sheet.savers; current: Device.screensaver; onPicked: id => Device.screensaver = id } }
     Component {
         id: backdropPage
-        PickPage { title: qsTr("Backdrop"); subtitle: qsTr("Behind most screen savers and the assistant"); options: sheet.backdrops; current: Device.backdrop; onPicked: id => Device.backdrop = id }
+        LookPage { kind: "backdrop"; title: qsTr("Backdrop"); subtitle: qsTr("Behind most screen savers and the assistant"); options: sheet.backdrops; current: Device.backdrop; onPicked: id => Device.backdrop = id }
     }
     Component {
         id: weatherPage
-        PickPage {
+        LookPage {
+            kind: "weather"
             title: qsTr("Weather")
             subtitle: Device.weather === "season" ? qsTr("The season here now: %1").arg(sheet.nameOf(sheet.weathers, Device.weatherKind))
                                                   : qsTr("Falls over the backdrop")

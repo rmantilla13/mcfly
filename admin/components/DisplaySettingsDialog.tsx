@@ -1,6 +1,7 @@
 "use client";
 
 import { SlidersHorizontalIcon } from "lucide-react";
+import Image from "next/image";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useFormAction } from "@/components/useFormAction";
@@ -36,6 +37,12 @@ const DEFAULTS: Required<Omit<DisplaySettings, "volume">> = {
   voiceSpeed: 1,
 };
 
+// The names the display's own Settings gives them (SettingsSheet.qml).
+const HOMES: [string, string][] = [["today", "Today"], ["bento", "Bento"], ["assistant", "Assistant"]];
+const SAVERS: [string, string][] = [["ambient", "Ambient"], ["headlines", "Headlines"], ["clock", "Clock"], ["poster", "Poster"], ["split", "Split"], ["dayline", "Day line"], ["bento", "Bento"], ["dial", "Dial"], ["ticker", "Ticker"]];
+const BACKDROPS: [string, string][] = [["mesh", "Mesh"], ["arc", "Arc"], ["ribbons", "Ribbons"], ["dawn", "Dawn"], ["silk", "Silk"], ["pillars", "Pillars"]];
+const WEATHERS: [string, string][] = [["off", "Off"], ["season", "By the season"], ["snow", "Snow"], ["petals", "Petals"], ["fireflies", "Fireflies"], ["leaves", "Leaves"]];
+
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -47,7 +54,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Toggle({ name, label, hint, value }: { name: string; label: string; hint?: string; value: boolean }) {
+function Toggle({ name, label, hint, value, onChange }: { name: string; label: string; hint?: string; value: boolean; onChange?: (on: boolean) => void }) {
   const [on, setOn] = useState(value);
   return (
     <label className="flex items-center justify-between gap-4 rounded-xl border px-3.5 py-2.5">
@@ -56,7 +63,14 @@ function Toggle({ name, label, hint, value }: { name: string; label: string; hin
         {hint ? <span className="block text-xs text-muted-foreground">{hint}</span> : null}
       </span>
       <input type="hidden" name={name} value={on ? "true" : "false"} />
-      <Switch checked={on} onCheckedChange={setOn} aria-label={label} />
+      <Switch
+        checked={on}
+        onCheckedChange={(next) => {
+          setOn(next);
+          onChange?.(next);
+        }}
+        aria-label={label}
+      />
     </label>
   );
 }
@@ -81,6 +95,51 @@ function Choice({ name, label, value, options }: { name: string; label: string; 
   );
 }
 
+// A look, picked by eye: the display's own pictures of each (drawn by
+// display/scripts/previews.sh from the demo data), as this display shows it,
+// light or dark. "By the season" is all four.
+function Look({ name, label, kind, dark, value, options }: { name: string; label: string; kind: string; dark: boolean; value: string; options: [string, string][] }) {
+  const picture = (id: string) => `/previews/${kind}-${id}-${dark ? "dark" : "light"}.jpg`;
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-sm font-medium">{label}</legend>
+      <div className="grid grid-cols-3 gap-3 max-sm:grid-cols-2">
+        {options.map(([id, words]) => (
+          <label key={id} className="group flex cursor-pointer flex-col gap-1.5">
+            <input type="radio" name={name} value={id} defaultChecked={id === value} className="peer sr-only" />
+            <span className="relative block aspect-[8/5] overflow-hidden rounded-lg ring-1 ring-border transition-shadow group-hover:ring-foreground/30 peer-checked:ring-3 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring">
+              {id === "season" ? (
+                <span className="grid size-full grid-cols-2">
+                  {["snow", "petals", "fireflies", "leaves"].map((w) => (
+                    <Image key={w} src={picture(w)} alt="" width={240} height={150} unoptimized className="size-full object-cover" />
+                  ))}
+                </span>
+              ) : (
+                <Image src={picture(id)} alt="" width={480} height={300} unoptimized className="size-full object-cover" />
+              )}
+            </span>
+            <span className="text-center text-xs font-medium text-muted-foreground peer-checked:text-foreground">{words}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+// Dark mode and the looks under it, whose pictures follow the switch.
+function Looks({ settings }: { settings: typeof DEFAULTS }) {
+  const [dark, setDark] = useState(settings.darkMode);
+  return (
+    <>
+      <Toggle name="darkMode" label="Dark mode" value={settings.darkMode} onChange={setDark} />
+      <Look name="homeLayout" label="Home screen" kind="home" dark={dark} value={settings.homeLayout} options={HOMES} />
+      <Look name="screensaver" label="Screen saver" kind="saver" dark={dark} value={settings.screensaver} options={SAVERS} />
+      <Look name="backdrop" label="Backdrop, behind most screen savers and Ask" kind="backdrop" dark={dark} value={settings.backdrop} options={BACKDROPS} />
+      <Look name="weather" label="Weather over the backdrop" kind="weather" dark={dark} value={settings.weather} options={WEATHERS} />
+    </>
+  );
+}
+
 export function DisplaySettingsDialog({ device, action }: { device: Device; action: FormAction }) {
   const [open, setOpen] = useState(false);
   const s = { ...DEFAULTS, ...device.settings };
@@ -96,7 +155,7 @@ export function DisplaySettingsDialog({ device, action }: { device: Device; acti
           Customize
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <form onSubmit={submit} className="contents">
           <DialogHeader>
             <DialogTitle>Customize {device.name}</DialogTitle>
@@ -109,57 +168,13 @@ export function DisplaySettingsDialog({ device, action }: { device: Device; acti
           <input type="hidden" name="device_id" value={device.id} />
           <FieldGroup>
             <Section title="Screen">
-              <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-                <Choice
-                  name="homeLayout"
-                  label="Home layout"
-                  value={s.homeLayout}
-                  options={[
-                    ["today", "Today (what's next, then the day)"],
-                    ["bento", "Bento (tiles for briefs, markets, news)"],
-                    ["assistant", "Assistant first (McFly sums up the day)"],
-                  ]}
-                />
-                <Choice
-                  name="screensaver"
-                  label="Screen saver"
-                  value={s.screensaver}
-                  options={[["ambient", "Ambient (clock and cards)"], ["headlines", "Headlines"], ["clock", "Clock"], ["poster", "Poster (a huge clock)"], ["split", "Split (clock beside one card)"], ["dayline", "Day line (today as a ribbon)"], ["bento", "Bento (tiles)"], ["dial", "Dial (twelve hours round the clock)"], ["ticker", "Ticker (rolling markets)"]]}
-                />
-                <Choice
-                  name="backdrop"
-                  label="Backdrop (Ambient, Clock and Ask)"
-                  value={s.backdrop}
-                  options={[
-                    ["mesh", "Mesh (gradient, an aurora at night)"],
-                    ["arc", "Arc (an aurora across the sky)"],
-                    ["ribbons", "Ribbons (thin curtains, folding)"],
-                    ["dawn", "Dawn (a horizon glow)"],
-                    ["silk", "Silk (satin folds)"],
-                    ["pillars", "Pillars (rays from the ground)"],
-                  ]}
-                />
-                <Choice
-                  name="weather"
-                  label="Weather (over Ambient and Clock)"
-                  value={s.weather}
-                  options={[
-                    ["off", "Off"],
-                    ["season", "By the season (snow, petals, fireflies, leaves)"],
-                    ["snow", "Snow"],
-                    ["petals", "Petals"],
-                    ["fireflies", "Fireflies"],
-                    ["leaves", "Leaves"],
-                  ]}
-                />
-                <Choice
-                  name="idleSeconds"
-                  label="Screen saver after"
-                  value={s.idleSeconds}
-                  options={[["60", "1 minute"], ["120", "2 minutes"], ["300", "5 minutes"], ["600", "10 minutes"], ["1800", "30 minutes"]]}
-                />
-              </div>
-              <Toggle name="darkMode" label="Dark mode" value={s.darkMode} />
+              <Looks settings={s} />
+              <Choice
+                name="idleSeconds"
+                label="Screen saver after"
+                value={s.idleSeconds}
+                options={[["60", "1 minute"], ["120", "2 minutes"], ["300", "5 minutes"], ["600", "10 minutes"], ["1800", "30 minutes"]]}
+              />
               <Toggle name="animatedTiles" label="Animated tiles" hint="The colors on Home and the saver drift slowly" value={s.animatedTiles} />
             </Section>
             <Section title="Sleep">
